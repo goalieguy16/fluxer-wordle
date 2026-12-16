@@ -32,7 +32,7 @@
     "@discordjs/ws": "^2.0.0",
     "@fastify/cookie": "^11.0.0",
     "@fastify/static": "^11.0.0",
-    "@napi-rs/canvas": "^0.1.65",
+    "@napi-rs/canvas": "^1.2.1",
     "fastify": "^5.12.9"
   },
   "devDependencies": {
