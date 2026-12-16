@@ -1,0 +1,98 @@
+:root, [data-theme="dark"] {
+  --bg:#121213; --fg:#ffffff; --border:#3a3a3c; --border-filled:#565758; --header-border:#3a3a3c;
+  --correct:#538d4e; --present:#b59f3b; --absent:#3a3a3c; --key:#818384; --key-fg:#ffffff;
+  --tile-fg:#ffffff; --muted:#a0a0a2; --toast-bg:#ffffff; --toast-fg:#121213; --modal-bg:#121213; --overlay:rgba(0,0,0,.5);
+}
+[data-theme="light"] {
+  --bg:#ffffff; --fg:#121213; --border:#d3d6da; --border-filled:#878a8c; --header-border:#d3d6da;
+  --correct:#6aaa64; --present:#c9b458; --absent:#787c7e; --key:#d3d6da; --key-fg:#1a1a1b;
+  --tile-fg:#ffffff; --muted:#6f7173; --toast-bg:#121213; --toast-fg:#ffffff; --modal-bg:#ffffff; --overlay:rgba(255,255,255,.5);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; margin: 0; }
+@supports (height: 100dvh) { body { height: 100dvh; } }   /* iOS: dvh tracks the *visible* height, 100vh does not */
+body {
+  background: var(--bg); color: var(--fg); display: flex; flex-direction: column; overflow: hidden;
+  font-family: 'Helvetica Neue', 'nyt-franklin', Arial, sans-serif; transition: background .2s, color .2s;
+  overscroll-behavior: none; -webkit-text-size-adjust: 100%; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+header {
+  display: flex; align-items: center; justify-content: space-between; height: 65px; padding: 0 16px;
+  border-bottom: 1px solid var(--header-border); flex: none;
+}
+header h1 {
+  margin: 0; font-family: 'nyt-karnakcondensed', 'Karnak', Georgia, 'Times New Roman', serif;
+  font-size: 37px; font-weight: 700; letter-spacing: .01em; text-align: center; line-height: 1;
+}
+.side { display: flex; gap: 6px; min-width: 96px; } .side.right { justify-content: flex-end; }
+.icon { background: none; border: 0; color: var(--fg); padding: 4px; cursor: pointer; display: grid; place-items: center; border-radius: 4px; }
+.icon:hover { opacity: .8; }
+.meta { text-align: center; color: var(--muted); font-size: 13px; padding: 8px 0 0; flex: none; }
+.meta b { color: var(--fg); font-weight: 600; }
+
+main { flex: 1; display: flex; flex-direction: column; align-items: center; min-height: 0; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+/* The board fills whatever height is left above the keyboard; app.js sizes --board-w from the measured space. */
+#board-wrap { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+#board { --board-w: min(350px, 92vw); width: var(--board-w); aspect-ratio: 5 / 6; flex: none; display: grid; grid-template-rows: repeat(6, 1fr); gap: 5px; }
+.row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; min-height: 0; }
+.tile {
+  min-width: 0; min-height: 0; display: grid; place-items: center; font-size: calc(var(--board-w) * 0.1); font-weight: 700;
+  text-transform: uppercase; border: 2px solid var(--border); color: var(--fg); user-select: none; line-height: 1;
+}
+.tile[data-state="filled"] { border-color: var(--border-filled); }
+.tile[data-state="correct"], .tile[data-state="present"], .tile[data-state="absent"] { color: var(--tile-fg); border-color: transparent; }
+.tile[data-state="correct"] { background: var(--correct); } .tile[data-state="present"] { background: var(--present); } .tile[data-state="absent"] { background: var(--absent); }
+.tile.pop { animation: pop .1s ease-in-out; }
+.tile.flip { animation: flip .5s ease-in-out both; will-change: transform; }
+.row.shake { animation: shake .6s; }
+.tile.bounce { animation: bounce 1s ease-in-out both; }
+@keyframes pop { 50% { transform: scale(1.1); } }
+@keyframes flip { 0% { transform: rotateX(0); } 50% { transform: rotateX(-90deg); } 100% { transform: rotateX(0); } }
+@keyframes shake { 10%,90% { transform: translateX(-1px); } 20%,80% { transform: translateX(2px); } 30%,50%,70% { transform: translateX(-4px); } 40%,60% { transform: translateX(4px); } }
+@keyframes bounce { 0%,20% { transform: translateY(0); } 40% { transform: translateY(-30px); } 50% { transform: translateY(5px); } 60% { transform: translateY(-15px); } 80% { transform: translateY(2px); } 100% { transform: translateY(0); } }
+
+#keyboard { width: 100%; max-width: 500px; padding: 0 8px; flex: none; }
+.krow { display: flex; gap: 6px; margin-bottom: 8px; touch-action: manipulation; }
+.krow .spacer { flex: .5; }
+.key {
+  flex: 1; height: 58px; border: 0; border-radius: 4px; background: var(--key); color: var(--key-fg); font: inherit; font-weight: 700;
+  font-size: 13px; text-transform: uppercase; cursor: pointer; display: grid; place-items: center; padding: 0; transition: background .1s;
+}
+.key.wide { flex: 1.5; font-size: 12px; }
+.key[data-state="correct"] { background: var(--correct); color: #fff; } .key[data-state="present"] { background: var(--present); color: #fff; } .key[data-state="absent"] { background: var(--absent); color: #fff; }
+
+#toasts { position: fixed; top: 80px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; flex-direction: column; gap: 10px; align-items: center; pointer-events: none; }
+.toast { background: var(--toast-bg); color: var(--toast-fg); padding: 13px 16px; border-radius: 4px; font-weight: 700; font-size: 14px; animation: toast-in .15s; transition: opacity .3s; }
+.toast.out { opacity: 0; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-6px); } }
+
+.center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; gap: 8px; }
+.center[hidden], [hidden] { display: none !important; }
+.center h2 { font-family: 'nyt-karnakcondensed', Georgia, serif; font-size: 32px; margin: 0; }
+.center p { color: var(--muted); max-width: 360px; line-height: 1.45; margin: 0 0 14px; }
+.pill { background: var(--fg); color: var(--bg); border: 0; border-radius: 28px; padding: 14px 32px; font: inherit; font-weight: 600; font-size: 16px; text-decoration: none; cursor: pointer; }
+
+.overlay { position: fixed; inset: 0; background: var(--overlay); z-index: 20; display: grid; place-items: center; animation: fade .2s; }
+.modal { background: var(--modal-bg); border-radius: 8px; border: 1px solid var(--border); box-shadow: 0 4px 23px rgba(0,0,0,.2); width: min(500px, 94vw); padding: 16px 24px 24px; position: relative; max-height: 92vh; overflow: auto; animation: rise .25s; }
+.modal h2 { text-align: center; text-transform: uppercase; font-size: 16px; letter-spacing: .05em; margin: 12px 0 16px; font-weight: 700; }
+.modal h3 { text-align: center; text-transform: uppercase; font-size: 16px; letter-spacing: .05em; margin: 20px 0 10px; font-weight: 700; }
+.close { position: absolute; top: 14px; right: 14px; }
+.stats { display: flex; justify-content: center; gap: 8px; }
+.stat { text-align: center; width: 68px; } .stat b { display: block; font-size: 36px; font-weight: 400; line-height: 1.1; } .stat span { font-size: 12px; line-height: 1.1; display: block; }
+#dist { display: flex; flex-direction: column; gap: 4px; }
+.drow { display: flex; align-items: center; gap: 6px; font-size: 14px; } .drow .n { width: 10px; text-align: center; }
+.bar { background: var(--absent); color: #fff; font-weight: 700; padding: 1px 6px; text-align: right; min-width: 7%; font-size: 14px; }
+.bar.hl { background: var(--correct); }
+.foot { display: flex; align-items: center; justify-content: center; margin-top: 20px; }
+.foot .next { flex: 1; text-align: center; border-right: 1px solid var(--fg); padding-right: 14px; margin-right: 14px; }
+.foot .next h3 { margin: 0 0 4px; } #countdown { font-size: 36px; font-weight: 400; }
+.share { flex: 1; background: var(--correct); color: #fff; border: 0; border-radius: 4px; font: inherit; font-weight: 700; font-size: 20px; text-transform: uppercase; height: 52px; cursor: pointer; display: flex; gap: 8px; align-items: center; justify-content: center; }
+@keyframes fade { from { opacity: 0; } } @keyframes rise { from { transform: translateY(12px); opacity: 0; } }
+@media (max-width: 420px) { header h1 { font-size: 30px; } .krow { gap: 5px; } #countdown { font-size: 28px; } }
+/* Short screens (phones with browser toolbars showing): shrink keys and header so the board keeps room. */
+@media (max-height: 720px) { .key { height: 50px; } .krow { margin-bottom: 7px; } }
+@media (max-height: 600px) { .key { height: 44px; } header { height: 54px; } header h1 { font-size: 28px; } .meta { padding-top: 4px; } }
+/* OS "Reduce Motion": drop the bouncy extras but keep the tile flip, which is the game's core feedback. */
+@media (prefers-reduced-motion: reduce) { .tile.pop, .tile.bounce, .row.shake { animation: none; } }
+/* In-app toggle (header button) turns every animation off. */
+[data-motion="off"] * { animation-duration: .01ms !important; animation-delay: 0ms !important; }

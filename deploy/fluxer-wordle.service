@@ -1,0 +1,20 @@
+[Unit]
+Description=Fluxer Wordle (web app + bot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=wordle
+WorkingDirectory=/opt/fluxer-wordle
+ExecStart=/usr/bin/node --env-file=/opt/fluxer-wordle/.env --disable-warning=ExperimentalWarning dist/src/index.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/fluxer-wordle/data
+
+[Install]
+WantedBy=multi-user.target

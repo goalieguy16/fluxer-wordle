@@ -1,0 +1,40 @@
+name: Bug report
+description: Something is not working as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead? Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: input
+    id: fluxer
+    attributes:
+      label: Fluxer version
+      description: Shown by `!wordle status`, for example 2026.1202.31817
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node.js version
+      description: Output of `node -v`
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log lines
+      description: From `journalctl -u fluxer-wordle`. **Remove tokens and anything private.**
+      render: text
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where does it happen?
+      options: [Web app, Bot commands, Daily leaderboard post, Result cards, Sign-in, Other]

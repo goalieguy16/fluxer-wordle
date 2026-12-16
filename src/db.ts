@@ -1,0 +1,123 @@
+import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
+import type { HistoryRow } from './stats.js';
+
+export interface UserRow { id: string; username: string; global_name: string | null; avatar: string | null; updated_at: number }
+export interface PuzzleRow { date: string; puzzle_no: number; solution: string; fetched_at: number }
+export interface GameRow { user_id: string; puzzle_date: string; guesses: string[]; status: 'playing' | 'won' | 'lost'; started_at: number; finished_at: number | null }
+export interface GuildRow { id: string; channel_id: string | null; timezone: string; post_time: string; live_posts: number }
+
+const SCHEMA = `
+CREATE TABLE users(id TEXT PRIMARY KEY, username TEXT NOT NULL, global_name TEXT, avatar TEXT, updated_at INTEGER NOT NULL);
+CREATE TABLE sessions(id_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires_at INTEGER NOT NULL);
+CREATE TABLE puzzles(date TEXT PRIMARY KEY, puzzle_no INTEGER NOT NULL, solution TEXT NOT NULL, fetched_at INTEGER NOT NULL);
+CREATE TABLE games(
+  user_id TEXT NOT NULL, puzzle_date TEXT NOT NULL, guesses TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'playing', started_at INTEGER NOT NULL, finished_at INTEGER,
+  PRIMARY KEY(user_id, puzzle_date));
+CREATE INDEX games_by_date ON games(puzzle_date, status);
+CREATE TABLE guilds(id TEXT PRIMARY KEY, channel_id TEXT, timezone TEXT NOT NULL, post_time TEXT NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE guild_players(guild_id TEXT NOT NULL, user_id TEXT NOT NULL, is_member INTEGER NOT NULL, checked_at INTEGER NOT NULL, PRIMARY KEY(guild_id, user_id));
+CREATE TABLE posts(guild_id TEXT NOT NULL, puzzle_date TEXT NOT NULL, message_id TEXT, posted_at INTEGER NOT NULL, PRIMARY KEY(guild_id, puzzle_date));
+`;
+
+export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+
+export class Store {
+  readonly db: DatabaseSync;
+  constructor(path: string) {
+    this.db = new DatabaseSync(path);
+    this.db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
+    const v = (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+    if (v < 1) { this.db.exec(SCHEMA); this.db.exec('PRAGMA user_version = 1'); }
+    if (v < 2) { // v2: per-community switch for the "post when someone finishes" messages (on by default)
+      this.db.exec('ALTER TABLE guilds ADD COLUMN live_posts INTEGER NOT NULL DEFAULT 1');
+      this.db.exec('PRAGMA user_version = 2');
+    }
+  }
+  close() { this.db.close(); }
+
+  // ---- users & sessions
+  upsertUser(u: { id: string; username: string; global_name?: string | null; avatar?: string | null }) {
+    this.db.prepare(`INSERT INTO users(id,username,global_name,avatar,updated_at) VALUES(?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET username=excluded.username, global_name=excluded.global_name, avatar=excluded.avatar, updated_at=excluded.updated_at`)
+      .run(u.id, u.username, u.global_name ?? null, u.avatar ?? null, Date.now());
+  }
+  getUser(id: string): UserRow | undefined {
+    return this.db.prepare('SELECT * FROM users WHERE id=?').get(id) as UserRow | undefined;
+  }
+  createSession(token: string, userId: string, ttlMs: number) {
+    this.db.prepare('INSERT INTO sessions(id_hash,user_id,expires_at) VALUES(?,?,?)').run(sha256(token), userId, Date.now() + ttlMs);
+  }
+  getSessionUser(token: string): UserRow | undefined {
+    return this.db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id_hash=? AND s.expires_at>?`)
+      .get(sha256(token), Date.now()) as UserRow | undefined;
+  }
+  deleteSession(token: string) { this.db.prepare('DELETE FROM sessions WHERE id_hash=?').run(sha256(token)); }
+  purgeSessions() { this.db.prepare('DELETE FROM sessions WHERE expires_at<?').run(Date.now()); }
+
+  // ---- puzzles
+  getPuzzle(date: string): PuzzleRow | undefined {
+    return this.db.prepare('SELECT * FROM puzzles WHERE date=?').get(date) as PuzzleRow | undefined;
+  }
+  savePuzzle(p: { date: string; puzzle_no: number; solution: string }) {
+    this.db.prepare('INSERT OR REPLACE INTO puzzles(date,puzzle_no,solution,fetched_at) VALUES(?,?,?,?)').run(p.date, p.puzzle_no, p.solution, Date.now());
+  }
+
+  // ---- games
+  private toGame(r: any): GameRow { return { ...r, guesses: JSON.parse(r.guesses) } as GameRow; }
+  getGame(userId: string, date: string): GameRow | undefined {
+    const r = this.db.prepare('SELECT * FROM games WHERE user_id=? AND puzzle_date=?').get(userId, date);
+    return r ? this.toGame(r) : undefined;
+  }
+  createGame(userId: string, date: string): GameRow {
+    this.db.prepare('INSERT OR IGNORE INTO games(user_id,puzzle_date,started_at) VALUES(?,?,?)').run(userId, date, Date.now());
+    return this.getGame(userId, date)!;
+  }
+  saveGame(userId: string, date: string, guesses: string[], status: GameRow['status']) {
+    this.db.prepare('UPDATE games SET guesses=?, status=?, finished_at=? WHERE user_id=? AND puzzle_date=?')
+      .run(JSON.stringify(guesses), status, status === 'playing' ? null : Date.now(), userId, date);
+  }
+  finishedGames(date: string): GameRow[] {
+    return (this.db.prepare(`SELECT * FROM games WHERE puzzle_date=? AND status!='playing' ORDER BY finished_at`).all(date) as any[]).map((r) => this.toGame(r));
+  }
+  history(userId: string): HistoryRow[] {
+    return (this.db.prepare(`SELECT puzzle_date, guesses, status FROM games WHERE user_id=? AND status!='playing'`).all(userId) as any[])
+      .map((r) => ({ date: r.puzzle_date, won: r.status === 'won', guessCount: JSON.parse(r.guesses).length }));
+  }
+
+  // ---- guilds
+  getGuild(id: string): GuildRow | undefined {
+    return this.db.prepare('SELECT id,channel_id,timezone,post_time,live_posts FROM guilds WHERE id=?').get(id) as GuildRow | undefined;
+  }
+  listConfiguredGuilds(): GuildRow[] {
+    return this.db.prepare('SELECT id,channel_id,timezone,post_time,live_posts FROM guilds WHERE channel_id IS NOT NULL').all() as unknown as GuildRow[];
+  }
+  upsertGuild(id: string, patch: Partial<Omit<GuildRow, 'id'>>, defaults: { timezone: string; post_time: string }) {
+    const cur = this.getGuild(id) ?? { id, channel_id: null, ...defaults, live_posts: 1 };
+    const next = { ...cur, ...patch };
+    this.db.prepare(`INSERT INTO guilds(id,channel_id,timezone,post_time,live_posts,updated_at) VALUES(?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET channel_id=excluded.channel_id, timezone=excluded.timezone, post_time=excluded.post_time, live_posts=excluded.live_posts, updated_at=excluded.updated_at`)
+      .run(id, next.channel_id, next.timezone, next.post_time, next.live_posts, Date.now());
+  }
+  getMemberCache(guildId: string, userId: string): { is_member: number; checked_at: number } | undefined {
+    return this.db.prepare('SELECT is_member, checked_at FROM guild_players WHERE guild_id=? AND user_id=?').get(guildId, userId) as any;
+  }
+  setMember(guildId: string, userId: string, isMember: boolean) {
+    this.db.prepare('INSERT OR REPLACE INTO guild_players(guild_id,user_id,is_member,checked_at) VALUES(?,?,?,?)').run(guildId, userId, isMember ? 1 : 0, Date.now());
+  }
+  /** Dates (newest first) on which at least one verified member of the guild finished a puzzle. */
+  groupActiveDates(guildId: string): string[] {
+    return (this.db.prepare(`SELECT DISTINCT g.puzzle_date AS d FROM games g
+      JOIN guild_players p ON p.user_id=g.user_id AND p.guild_id=? AND p.is_member=1
+      WHERE g.status!='playing' ORDER BY d DESC`).all(guildId) as any[]).map((r) => r.d);
+  }
+
+  // ---- posts
+  hasPosted(guildId: string, date: string): boolean {
+    return !!this.db.prepare('SELECT 1 FROM posts WHERE guild_id=? AND puzzle_date=?').get(guildId, date);
+  }
+  recordPost(guildId: string, date: string, messageId: string | null) {
+    this.db.prepare('INSERT OR REPLACE INTO posts(guild_id,puzzle_date,message_id,posted_at) VALUES(?,?,?,?)').run(guildId, date, messageId, Date.now());
+  }
+}
