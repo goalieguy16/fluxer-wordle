@@ -3,8 +3,8 @@
 A daily Wordle for **self-hosted [Fluxer](https://github.com/fluxerapp/fluxer) communities**: a Wordle-style web app
 (sign in with your Fluxer account), a bot that posts spoiler-free result cards and a morning leaderboard, plus streaks and stats.
 
-It reads your instance's own endpoints from `/.well-known/fluxer`, so it works on any Fluxer server, not just the
-hosted one.
+It reads your instance's own endpoints from `/.well-known/fluxer`, so it _should_ work on any Fluxer server, not just the
+hosted one. (only tested/confirmed on a self-hosted instance...)
 
 <p align="center">
   <img src="docs/images/game.png" alt="The game on a phone" width="260">
