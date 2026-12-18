@@ -41,8 +41,10 @@ export async function postFinish(ctx: Ctx, store: Store, ev: FinishEvent): Promi
   const content = finishText(ev.userId, puzzle.puzzle_no, ev.status, ev.guesses.length);
   const files = png ? [{ name: `wordle-${puzzle.puzzle_no}-result.png`, data: png, contentType: 'image/png' }] : undefined;
   const attempts: any[] = [];
-  if (files) attempts.push({ content, files, allowed_mentions: { parse: [] } }, { content, files });
-  attempts.push({ content: `${content}\n${emojiGrid(rows)}` });
+  const quiet = { allowed_mentions: { parse: [] } }; // post without pinging the player, even in the fallbacks
+  const text = `${content}\n${emojiGrid(rows)}`;
+  if (files) attempts.push({ content, files, ...quiet }, { content, files });
+  attempts.push({ content: text, ...quiet }, { content: text });
 
   let posted = 0;
   for (const g of targets) {

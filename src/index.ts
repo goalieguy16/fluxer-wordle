@@ -9,8 +9,8 @@ import { startScheduler } from './scheduler.js';
 import { postFinish } from './livepost.js';
 import { localDate } from './dates.js';
 
-const missing = validateConfig();
-if (missing.length) { console.error(`Missing required settings in .env: ${missing.join(', ')}`); process.exit(1); }
+const problems = validateConfig();
+if (problems.length) { console.error(`Fix these settings in .env:\n  - ${problems.join('\n  - ')}`); process.exit(1); }
 
 const store = new Store(config.dbPath);
 const nyt = new NytClient(store, config.nytUrl);
@@ -47,8 +47,12 @@ await gateway.connect();
 console.log('[bot] connecting to gateway…');
 const stopScheduler = startScheduler(ctx, store);
 
-// Keep today's (and tomorrow's) puzzle cached and expired sessions tidy.
-const maintenance = async () => { await nyt.getPuzzle(localDate(config.puzzleTimezone)); store.purgeSessions(); };
+// Keep today's puzzle cached and expired sessions tidy. Errors are logged, never thrown: an unhandled rejection
+// from a timer would take the whole process (web app + bot) down.
+const maintenance = async () => {
+  try { await nyt.getPuzzle(localDate(config.puzzleTimezone)); store.purgeSessions(); }
+  catch (e) { console.error('[maint] failed:', e); }
+};
 void maintenance();
 const maintTimer = setInterval(maintenance, 60 * 60_000);
 

@@ -10,9 +10,15 @@ import { GameError, type GameService } from '../service.js';
 
 const SESSION_COOKIE = 'wsid';
 const SESSION_TTL = 30 * 86_400_000;
+// Only our own scripts run, nothing can frame the page, and nothing is loaded from other origins.
+// ('unsafe-inline' styles are needed for the guess-distribution bar widths and the error page.)
+const CSP = [
+  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:",
+  "connect-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
+].join('; ');
 
 export async function buildServer(cfg: Config, store: Store, disc: Discovery | null, game: GameService, fetchImpl: typeof fetch = fetch) {
-  const app = Fastify({ logger: { level: 'warn' }, trustProxy: true });
+  const app = Fastify({ logger: { level: 'warn' }, trustProxy: cfg.trustProxy });
   await app.register(cookie);
 
   const cookieOpts = { httpOnly: true, sameSite: 'lax' as const, secure: cfg.secureCookies, path: '/' };
@@ -31,6 +37,8 @@ export async function buildServer(cfg: Config, store: Store, disc: Discovery | n
   app.addHook('onSend', async (req, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'same-origin');
+    reply.header('Content-Security-Policy', CSP);
+    reply.header('X-Frame-Options', 'DENY');
     if (req.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
   });
 

@@ -5,6 +5,29 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `docs/privacy.md`: what is stored, who can see it, and how to delete a player's data.
+- CI status badge; README now states which Fluxer versions and hosts have been tested.
+- Tests for per-timezone scheduling, mention fallbacks, and concurrent guesses.
+
+### Fixed
+- Settings are validated at startup. A post time like `8:30` (no leading zero) used to mean the daily leaderboard
+  silently never posted; a mistyped `PUZZLE_TIMEZONE` used to crash the app at runtime.
+- The daily post never reports a puzzle day that is still being played in `PUZZLE_TIMEZONE` (communities far east of it
+  used to post mid-puzzle), and it still fires at each community's own local post time in every timezone.
+  `!wordle post` uses the same puzzle-day rule.
+- When the leaderboard image or a result card falls back to plain text, mentions are still suppressed, so the fallback
+  no longer pings players.
+- The hourly maintenance job can no longer crash the process with an unhandled rejection.
+- Deployment guide: updates no longer fail with git's "dubious ownership" error.
+
+### Security
+- `!wordle setup #channel` refuses channels that belong to a different community.
+- `DEV_LOGIN=1` is refused unless `PUBLIC_URL` is localhost.
+- Added `Content-Security-Policy` and `X-Frame-Options` headers.
+- `X-Forwarded-*` headers are only trusted from loopback/private networks by default (`TRUST_PROXY`).
+- Extra systemd sandboxing; the deployment guide builds as the service user instead of root.
+
 ## [1.0.0] - 2026-12-16
 
 ### Added

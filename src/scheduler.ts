@@ -1,6 +1,6 @@
 import type { Store } from './db.js';
 import type { Ctx } from './fluxer.js';
-import { addDays, localDate, localHM } from './dates.js';
+import { resultsDueDate } from './dates.js';
 import { postLeaderboard } from './leaderboard.js';
 
 /** Every 30s: for each configured guild, once its local post time has passed, post yesterday's results (once). */
@@ -13,8 +13,8 @@ export function startScheduler(ctx: Ctx, store: Store) {
     running = true;
     try {
       for (const g of store.listConfiguredGuilds()) {
-        if (localHM(g.timezone) < g.post_time) continue;
-        const target = addDays(localDate(g.timezone), -1);
+        // The post fires at the community's local post time; PUZZLE_TIMEZONE decides which day's results are due.
+        const target = resultsDueDate(g.timezone, g.post_time, ctx.cfg.puzzleTimezone);
         if (store.hasPosted(g.id, target)) continue;
         if ((retryAt.get(g.id) ?? 0) > Date.now()) continue;
         const r = await postLeaderboard(ctx, store, g.id, target, 'yesterday', { record: true });

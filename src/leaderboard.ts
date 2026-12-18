@@ -98,8 +98,9 @@ export async function postLeaderboard(
   const fallbackText = content + '\n\n' + shown.map((e) => `<@${e.game.user_id}> ${e.label}\n${emojiGrid(e.game.guesses.map((g) => evaluate(g, puzzle!.solution)))}`).join('\n\n');
   // Try richest first; degrade gracefully if this Fluxer version rejects something.
   const attempts: any[] = [];
-  if (files) attempts.push({ content, files, allowed_mentions: { parse: [] } }, { content, files });
-  attempts.push({ content: fallbackText.slice(0, 3900) });
+  const quiet = { allowed_mentions: { parse: [] } }; // post without pinging everyone mentioned, even in the fallbacks
+  if (files) attempts.push({ content, files, ...quiet }, { content, files });
+  attempts.push({ content: fallbackText.slice(0, 3900), ...quiet }, { content: fallbackText.slice(0, 3900) });
   let lastErr: unknown;
   for (const body of attempts) {
     try {

@@ -17,6 +17,27 @@ export function addDays(date: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/**
+ * The most recent puzzle day that is completely over. Decided by the PUZZLE timezone, not a community's own zone:
+ * a community far east of it (e.g. Asia/Tokyo vs America/New_York) would otherwise post "yesterday" while it is
+ * still being played.
+ */
+export function lastFinishedPuzzleDate(puzzleTz: string, at: Date = new Date()): string {
+  return addDays(localDate(puzzleTz, at), -1);
+}
+
+/**
+ * Which puzzle day's results a community should have by `at`: the most recent FINISHED puzzle day as of the
+ * community's latest post-time instant. This keeps both promises at once: the post fires at the community's own
+ * local post time (08:30 means 08:30 for Los Angeles and Tokyo too), and it never reports a puzzle day that is still
+ * being played in PUZZLE_TIMEZONE.
+ */
+export function resultsDueDate(communityTz: string, postTime: string, puzzleTz: string, at: Date = new Date()): string {
+  const toMin = (hm: string) => { const [h, m] = hm.split(':').map(Number); return h! * 60 + m!; };
+  const sinceMin = (toMin(localHM(communityTz, at)) - toMin(postTime) + 1440) % 1440; // minutes since the local post time last passed
+  return lastFinishedPuzzleDate(puzzleTz, new Date(at.getTime() - sinceMin * 60_000));
+}
+
 export function daysBetween(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
 }

@@ -1,10 +1,14 @@
 # Fluxer Wordle
 
+[![CI](https://github.com/goalieguy16/fluxer-wordle/actions/workflows/ci.yml/badge.svg)](https://github.com/goalieguy16/fluxer-wordle/actions/workflows/ci.yml)
+
 A daily Wordle for **self-hosted [Fluxer](https://github.com/fluxerapp/fluxer) communities**: a Wordle-style web app
 (sign in with your Fluxer account), a bot that posts spoiler-free result cards and a morning leaderboard, plus streaks and stats.
 
-It reads your instance's own endpoints from `/.well-known/fluxer`, so it _should_ work on any Fluxer server, not just the
-hosted one. (only tested/confirmed on a self-hosted instance...)
+It reads your instance's own endpoints from `/.well-known/fluxer` and uses Fluxer's standard bot and OAuth2 features, so
+it should work on **hosted Fluxer ([fluxer.app](https://fluxer.app)) as well as self-hosted instances**. So far it has
+only been tested on a self-hosted instance (2026.1202 to 2026.1206); reports from hosted Fluxer are welcome. Each
+instance needs its own application and bot token, and one running copy of this app serves one instance.
 
 <p align="center">
   <img src="docs/images/game.png" alt="The game on a phone" width="260">
@@ -21,7 +25,7 @@ hosted one. (only tested/confirmed on a self-hosted instance...)
   players: fewest guesses wins, ties go to whoever finished first. Colour-only grids, never any letters.
 - **Result cards**: when someone finishes, the bot posts their card to the channel (can be switched off).
 - **Streaks and stats**: per-player streaks, win rate and guess distribution, plus a group streak.
-- **Multi-community**: data is keyed per community; each has its own channel, time and timezone.
+- **Multi-community**: each community has its own results channel, post time, timezone and leaderboard. A player's game history is shared by all communities served by the same bot (see [Data and privacy](docs/privacy.md)).
 - **Small footprint**: one Node.js process, one SQLite file, no Docker required.
 
 ## Requirements
@@ -95,7 +99,8 @@ All settings are environment variables (see [`.env.example`](.env.example)).
 | `PUBLIC_URL` | yes | `http://localhost:3000` | Public URL of the web app, no trailing slash |
 | `FLUXER_CLIENT_ID` | no | id in the bot token | Application ID |
 | `PORT` / `HOST` | no | `3000` / `0.0.0.0` | Where the web server listens |
-| `PUZZLE_TIMEZONE` | no | `America/New_York` | Timezone that decides when a new puzzle starts |
+| `TRUST_PROXY` | no | `loopback,linklocal,uniquelocal` | Peers allowed to send `X-Forwarded-*` headers (IPs/CIDRs, `true` or `false`) |
+| `PUZZLE_TIMEZONE` | no | `America/New_York` | Timezone that decides when a new puzzle starts. **Set this to your community's own timezone** |
 | `DEFAULT_POST_TIME` | no | `08:30` | Default leaderboard time for new communities |
 | `COMMAND_PREFIX` | no | `!` | Bot command prefix |
 | `ADMIN_USER_IDS` | no | | Comma-separated extra admin user IDs |
@@ -103,7 +108,10 @@ All settings are environment variables (see [`.env.example`](.env.example)).
 | `ALLOWED_WORDS_PATH` | no | `./data/allowed.txt` | Valid-guess list, one word per line |
 | `NYT_URL` | no | NYT daily endpoint | Override the answer source |
 | `FONT_PATH` | no | `./data/fonts/Inter.ttf` | Font used for leaderboard images |
-| `DEV_LOGIN` | no | off | Enables `/dev-login`. **Never enable in production** |
+| `DEV_LOGIN` | no | off | Enables `/dev-login`. Refused at startup unless `PUBLIC_URL` is localhost |
+
+Settings are checked at startup: a bad timezone, a post time like `8:30` instead of `08:30`, or an invalid port stops the
+app with a clear message instead of failing quietly later.
 
 ## How it works
 
@@ -143,6 +151,13 @@ npm run avatar-diag     # compares avatar renditions on your instance (needs .en
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Having trouble? Try [docs/troubleshooting.md](docs/troubleshooting.md).
+
+## Data and privacy
+
+Everything is stored locally in the operator's SQLite file: Fluxer user IDs, usernames, avatar IDs, every guess and
+result, and hashed login sessions. Nothing is sent to analytics or any third party. Players' stats are visible to others in
+the community through `!wordle stats` and the leaderboard posts. See [docs/privacy.md](docs/privacy.md) for the full list,
+retention, and how an operator deletes a player's data.
 
 ## Disclaimer
 

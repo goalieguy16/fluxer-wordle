@@ -72,7 +72,7 @@ export function registerBot(ctx: Ctx, client: any, store: Store, nyt: NytClient,
         if (!g?.channel_id) return void say(channelId, `The leaderboard channel isn't set up yet. An admin can run \`${p}wordle setup #channel\`.`);
         if (Date.now() - (lastPost.get(guildId) ?? 0) < 60_000) return void say(channelId, 'The leaderboard was just posted. Try again in a minute.');
         lastPost.set(guildId, Date.now());
-        const today = localDate(g.timezone);
+        const today = localDate(cfg.puzzleTimezone); // puzzle days follow PUZZLE_TIMEZONE, not the community's zone
         const which = (args[0] ?? 'yesterday').toLowerCase() === 'today' ? 'today' : 'yesterday';
         const r = await postLeaderboard(ctx, store, guildId, which === 'today' ? today : addDays(today, -1), which);
         if (r.status === 'empty') return void say(channelId, `Nobody has finished the ${which} puzzle yet, so there is nothing to post.`);
@@ -89,6 +89,14 @@ export function registerBot(ctx: Ctx, client: any, store: Store, nyt: NytClient,
 
       if (cmd === 'setup') {
         const chan = /<#(\d+)>/.exec(args.join(' '))?.[1] ?? channelId;
+        // A pasted <#id> can point at a channel in ANOTHER community the bot is in; don't let one community's admin
+        // aim the bot at someone else's channel. (If the lookup itself fails, keep the old behaviour and log it.)
+        if (chan !== channelId) {
+          try {
+            const channels: any[] = await api.guilds.getChannels(guildId);
+            if (!channels.some((c) => c.id === chan)) return void say(channelId, `<#${chan}> isn't a channel in this community. Pick one from here.`);
+          } catch (e: any) { console.warn('[bot] could not verify setup channel:', e?.message ?? e); }
+        }
         store.upsertGuild(guildId, { channel_id: chan }, defaults);
         const g = store.getGuild(guildId)!;
         return void say(channelId, `✅ Daily Wordle results will post in <#${chan}> at **${g.post_time}** (${g.timezone}). Change with \`${p}wordle time\` / \`${p}wordle timezone\`.`);

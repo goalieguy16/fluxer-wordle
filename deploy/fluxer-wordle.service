@@ -15,6 +15,25 @@ PrivateTmp=true
 ProtectHome=true
 ProtectSystem=strict
 ReadWritePaths=/opt/fluxer-wordle/data
+# Extra sandboxing. All safe for Node; MemoryDenyWriteExecute is deliberately absent (V8's JIT needs it).
+UMask=0077
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+# No capabilities: ports below 1024 are not possible. Keep PORT >= 1024 and let the reverse proxy listen on 80/443.
+CapabilityBoundingSet=
+AmbientCapabilities=
+# AF_NETLINK stays allowed: glibc's name lookups and libuv's interface listing use it, and blocking it can break DNS.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
 
 [Install]
 WantedBy=multi-user.target

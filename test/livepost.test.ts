@@ -8,6 +8,7 @@ import { Store } from '../src/db.js';
 import { NytClient } from '../src/nyt.js';
 import { GameService, type FinishEvent } from '../src/service.js';
 import { postFinish, finishText } from '../src/livepost.js';
+import { postLeaderboard } from '../src/leaderboard.js';
 import { localDate } from '../src/dates.js';
 
 const TZ = 'America/New_York';
@@ -82,6 +83,7 @@ test('postFinish: falls back to emoji text if the image upload is rejected; noth
   await svc.guess(user, 'about');
   assert.equal(await postFinish(ctx, store, { userId: '42', date: d, status: 'won', guesses: ['about'] }), 1);
   assert.match(sent[0]!.body.content, /Genius/); assert.match(sent[0]!.body.content, /\n🟩{5}$/u);
+  assert.deepEqual(sent[0]!.body.allowed_mentions, { parse: [] }, 'the text fallback must not ping the player');
   assert.equal(await postFinish(ctx, store, { userId: '42', date: '1999-01-01', status: 'won', guesses: ['about'] }), 0);
 });
 
@@ -101,4 +103,19 @@ test('DB migration: an existing v1 database gains live_posts (default on) withou
   s.upsertGuild('G1', { live_posts: 0 }, { timezone: 'x', post_time: 'y' });
   assert.equal(s.getGuild('G1')!.live_posts, 0);
   s.close(); assert.equal(new Store(file).getGuild('G1')!.live_posts, 0); // reopening is a no-op
+});
+
+test('daily leaderboard: when the image upload fails, the text fallback still suppresses mentions', async () => {
+  const { store, svc, user } = setup();
+  const d = (await svc.getState(user)).date;
+  store.upsertGuild('A', { channel_id: 'chanA' }, { timezone: TZ, post_time: '08:30' });
+  await svc.guess(user, 'about');
+  const { ctx, sent } = fakeCtx({ A: true });
+  const orig = ctx.api.channels.createMessage;
+  ctx.api.channels.createMessage = async (c: string, b: any) => { if (b.files) throw new Error('uploads disabled'); return orig(c, b); };
+  const r = await postLeaderboard(ctx, store, 'A', d, 'today');
+  assert.equal(r.status, 'posted');
+  assert.equal(sent.length, 1);
+  assert.ok(!sent[0]!.body.files); assert.deepEqual(sent[0]!.body.allowed_mentions, { parse: [] });
+  assert.match(sent[0]!.body.content, /<@42>/);
 });

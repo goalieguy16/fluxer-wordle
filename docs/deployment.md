@@ -12,11 +12,11 @@ NodeSource or your distribution), not one installed under a user's home director
 ```bash
 sudo useradd --system --home-dir /opt/fluxer-wordle --shell /usr/sbin/nologin wordle
 sudo git clone https://github.com/goalieguy16/fluxer-wordle.git /opt/fluxer-wordle
-cd /opt/fluxer-wordle
-sudo cp .env.example .env && sudoedit .env      # fill in the values
-sudo npm ci && sudo npm run build
 sudo chown -R wordle:wordle /opt/fluxer-wordle
-sudo chmod 600 .env
+cd /opt/fluxer-wordle
+sudo -u wordle cp .env.example .env && sudo chmod 600 .env && sudoedit .env   # fill in the values
+# Build as the service user, not root: npm runs package install scripts, and those shouldn't get root.
+sudo -u wordle -H npm ci && sudo -u wordle -H npm run build
 sudo cp deploy/fluxer-wordle.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now fluxer-wordle
@@ -70,13 +70,15 @@ or use `sqlite3 data/wordle.db ".backup backup.db"` for a consistent copy.
 
 ```bash
 cd /opt/fluxer-wordle
-sudo git pull
-sudo npm ci && sudo npm run build
-sudo chown -R wordle:wordle /opt/fluxer-wordle
+# Run git and npm as the owner. A plain `sudo git pull` fails with "detected dubious ownership" on git 2.35.2+.
+sudo -u wordle -H git pull
+sudo -u wordle -H npm ci && sudo -u wordle -H npm run build
+sudo systemctl daemon-reload   # picks up changes to the service unit, if you copied a new one
 sudo systemctl restart fluxer-wordle
 ```
 
-Database migrations run automatically on start.
+Database migrations run automatically on start. If the app refuses to start after an update, the log names the
+setting to fix (`journalctl -u fluxer-wordle -n 20`).
 
 ## Rotating secrets
 
