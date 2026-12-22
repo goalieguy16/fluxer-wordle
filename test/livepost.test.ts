@@ -67,7 +67,7 @@ test('postFinish: posts a spoiler-free card only to live-enabled communities the
   const n = await postFinish(ctx, store, { userId: '42', date: d, status: 'won', guesses: ['crane', 'about'] });
   assert.equal(n, 1); assert.equal(sent.length, 1); assert.equal(sent[0]!.channel, 'chanA');
   const body = sent[0]!.body;
-  assert.match(body.content, /^🎉 <@42> solved Wordle No\. 1999 in \*\*2\/6\*\*: Magnificent!$/);
+  assert.match(body.content, /^🎉 <@42> solved Wordle No\. 1999 in 2\/6: Magnificent!$/);
   assert.ok(body.files?.[0]?.data?.subarray(1, 4).toString() === 'PNG', 'sends a PNG card');
   assert.doesNotMatch(JSON.stringify(body.content), /about|crane/i, 'no guess or answer letters in the text');
   assert.deepEqual(body.allowed_mentions, { parse: [] });
@@ -89,7 +89,8 @@ test('postFinish: falls back to emoji text if the image upload is rejected; noth
 
 test('finishText wording', () => {
   assert.match(finishText('1', 5, 'won', 6), /Phew/);
-  assert.match(finishText('1', 5, 'lost', 6), /\*\*X\/6\*\*.*Better luck tomorrow/);
+  assert.match(finishText('1', 5, 'lost', 6), /with X\/6\. Better luck tomorrow/);
+  assert.doesNotMatch(finishText('1', 5, 'won', 2), /\*/, 'no markdown: Fluxer shows it literally in push previews');
 });
 
 test('DB migration: an existing v1 database gains live_posts (default on) without losing data', () => {
@@ -99,7 +100,7 @@ test('DB migration: an existing v1 database gains live_posts (default on) withou
     INSERT INTO guilds VALUES('G1','chan1','America/New_York','08:30',1); PRAGMA user_version = 1;`);
   old.close();
   const s = new Store(file);
-  assert.deepEqual({ ...s.getGuild('G1') }, { id: 'G1', channel_id: 'chan1', timezone: 'America/New_York', post_time: '08:30', live_posts: 1 });
+  assert.deepEqual({ ...s.getGuild('G1') }, { id: 'G1', channel_id: 'chan1', timezone: 'America/New_York', post_time: '08:30', live_posts: 1, mention_mode: 'quiet' });
   s.upsertGuild('G1', { live_posts: 0 }, { timezone: 'x', post_time: 'y' });
   assert.equal(s.getGuild('G1')!.live_posts, 0);
   s.close(); assert.equal(new Store(file).getGuild('G1')!.live_posts, 0); // reopening is a no-op

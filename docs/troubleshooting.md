@@ -12,6 +12,7 @@ Start with the log: `journalctl -u fluxer-wordle -n 100 --no-pager`, and `!wordl
 | Commands do nothing | Check that the bot can view and send messages in that channel, that it is online (look for the gateway connection in the log), and that `COMMAND_PREFIX` matches what you type. |
 | Morning leaderboard did not post | Run `!wordle status` (is a channel set?). Nobody finishing yesterday's puzzle means nothing is posted. The scheduler logs `[scheduler]` lines. |
 | Admin commands refused | Needs community owner, *Administrator* or *Manage Community*. Add your user ID to `ADMIN_USER_IDS` as a fallback. |
+| Phone notifications show `@` plus a long number instead of a player's name | Fluxer only resolves names in push notifications for real mentions. An admin can run `!wordle mentions ping`; the named player then gets a mention notification. `!wordle mentions quiet` goes back to no notifications. |
 | Leaderboard avatars show initials | Run `npm run avatar-diag`; it prints what your instance returns for each avatar rendition and writes a contact sheet image. |
 | Result cards or images missing | The bot needs *Attach files* in the results channel. If uploads fail it falls back to emoji text. |
 | Tile flip does not animate | The in-app lightning-bolt button toggles animations. The tile flip does not follow the OS "Reduce motion" setting; the shake/bounce effects do. |

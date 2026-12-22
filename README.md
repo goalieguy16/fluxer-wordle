@@ -83,6 +83,7 @@ Fluxer (as of `2026.1202`) does not offer slash commands to bots, so commands ar
 | `!wordle time HH:MM` | admins | Daily post time, 24 h |
 | `!wordle timezone Area/City` | admins | Timezone for the post time |
 | `!wordle live on\|off` | admins | Post a result card whenever someone finishes |
+| `!wordle mentions ping\|quiet` | admins | `quiet` (default): clickable names, no notifications. `ping`: names also show in phone push notifications, and the named player gets a mention notification |
 | `!wordle status` | admins | Settings and diagnostics |
 
 "Admins" are the community owner, anyone with *Administrator* or *Manage Community*, or user IDs in `ADMIN_USER_IDS`.
@@ -151,6 +152,26 @@ npm run avatar-diag     # compares avatar renditions on your instance (needs .en
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Having trouble? Try [docs/troubleshooting.md](docs/troubleshooting.md).
+
+## FAQ
+
+**Do I have to self-host Fluxer to use this?**
+No, but you do need somewhere to run this app. It is not installed *inside* Fluxer. It is a small program (the game's
+website and the bot, in one) that signs in to Fluxer as a bot account and has to stay running on a computer: a home
+server, a spare PC, a Raspberry Pi or a small VPS. It also needs a web address for the game page (see
+[docs/deployment.md](docs/deployment.md)). Hosted Fluxer ([fluxer.app](https://fluxer.app)) should work the same way but
+is untested.
+
+**Can one copy serve more than one Fluxer instance?**
+No. Each instance has its own application and bot token, and one running copy is tied to one instance. To serve a second
+instance, run a second copy with its own `.env`, database file, port and hostname. Several communities on the *same*
+instance can share one copy.
+
+**Why do phone notifications show `@123456789...` instead of a player's name?**
+Fluxer builds the notification text from the message's list of mentioned users. By default the bot posts mentions that
+don't notify anyone (`quiet`), so a player isn't on that list: the name is clickable inside the app, but a phone
+notification shows the raw ID. An admin can run `!wordle mentions ping` to make them real mentions: names then show
+everywhere, and the named player receives a mention notification. Switch back any time with `!wordle mentions quiet`.
 
 ## Data and privacy
 

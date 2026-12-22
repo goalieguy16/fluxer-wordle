@@ -6,6 +6,7 @@ import type { NytClient } from './nyt.js';
 import { addDays, isValidHM, isValidTimezone, localDate } from './dates.js';
 import { computeStats } from './stats.js';
 import { postLeaderboard } from './leaderboard.js';
+import { Cooldown } from './cooldown.js';
 
 const ADMINISTRATOR = 1n << 3n;
 const MANAGE_GUILD = 1n << 5n;
@@ -20,12 +21,13 @@ const HELP = (p: string, url: string) => [
   `\`${p}wordle time HH:MM\` — daily post time (24h, server timezone)`,
   `\`${p}wordle timezone Area/City\` — e.g. America/New_York`,
   `\`${p}wordle live on|off\` — post a result card whenever someone finishes today's puzzle`,
+  `\`${p}wordle mentions ping|quiet\` — ping: player names show in push notifications (the player is notified); quiet: clickable names, no notifications`,
   `\`${p}wordle status\` — show settings and run diagnostics`,
 ].join('\n');
 
 export function registerBot(ctx: Ctx, client: any, store: Store, nyt: NytClient, tzDefault: string) {
   const { cfg, api } = ctx;
-  const lastPost = new Map<string, number>(); // per-guild cooldown so !wordle post can't be spammed
+  const postCooldown = new Cooldown(60_000); // per community AND per day requested, so `post yesterday` then `post today` both work
   const say = (channelId: string, content: string) =>
     api.channels.createMessage(channelId, { content, allowed_mentions: { parse: [] } } as any).catch((e: any) =>
       console.warn('[bot] reply failed:', e?.message ?? e));
@@ -70,10 +72,9 @@ export function registerBot(ctx: Ctx, client: any, store: Store, nyt: NytClient,
         if (!guildId) return void say(channelId, 'Run this command inside a community channel.');
         const g = store.getGuild(guildId);
         if (!g?.channel_id) return void say(channelId, `The leaderboard channel isn't set up yet. An admin can run \`${p}wordle setup #channel\`.`);
-        if (Date.now() - (lastPost.get(guildId) ?? 0) < 60_000) return void say(channelId, 'The leaderboard was just posted. Try again in a minute.');
-        lastPost.set(guildId, Date.now());
-        const today = localDate(cfg.puzzleTimezone); // puzzle days follow PUZZLE_TIMEZONE, not the community's zone
         const which = (args[0] ?? 'yesterday').toLowerCase() === 'today' ? 'today' : 'yesterday';
+        if (!postCooldown.tryAcquire(`${guildId}:${which}`)) return void say(channelId, `The ${which} leaderboard was just posted. Try again in a minute.`);
+        const today = localDate(cfg.puzzleTimezone); // puzzle days follow PUZZLE_TIMEZONE, not the community's zone
         const r = await postLeaderboard(ctx, store, guildId, which === 'today' ? today : addDays(today, -1), which);
         if (r.status === 'empty') return void say(channelId, `Nobody has finished the ${which} puzzle yet, so there is nothing to post.`);
         if (r.status === 'error') return void say(channelId, `❌ Posting failed: ${r.detail}`);
@@ -82,7 +83,7 @@ export function registerBot(ctx: Ctx, client: any, store: Store, nyt: NytClient,
       }
 
       // Everything below is admin-only and needs a guild.
-      if (!['setup', 'time', 'timezone', 'live', 'status'].includes(cmd)) return;
+      if (!['setup', 'time', 'timezone', 'live', 'mentions', 'status'].includes(cmd)) return;
       if (!guildId) return void say(channelId, 'Run this command inside a community channel.');
       if (!(await canManage(guildId, userId))) return void say(channelId, 'You need to be the community owner, or have Manage Community / Administrator, to do that.');
       const defaults = { timezone: tzDefault, post_time: cfg.defaultPostTime };
@@ -119,6 +120,14 @@ export function registerBot(ctx: Ctx, client: any, store: Store, nyt: NytClient,
         store.upsertGuild(guildId, { live_posts: v === 'on' ? 1 : 0 }, defaults);
         return void say(channelId, v === 'on' ? '✅ Result cards will be posted as people finish.' : '✅ Result cards are off. Only the daily recap will post.');
       }
+      if (cmd === 'mentions') {
+        const v = (args[0] ?? '').toLowerCase();
+        if (v !== 'ping' && v !== 'quiet') return void say(channelId, `Use \`${p}wordle mentions ping\` or \`${p}wordle mentions quiet\`.`);
+        store.upsertGuild(guildId, { mention_mode: v }, defaults);
+        return void say(channelId, v === 'ping'
+          ? '✅ Mentions are now real mentions: names show in phone notifications, and the named player gets a mention notification.'
+          : '✅ Mentions are now quiet: clickable names with no notifications (phone notifications show the raw ID).');
+      }
       if (cmd === 'status') {
         const g = store.getGuild(guildId);
         const today = localDate(cfg.puzzleTimezone);
@@ -127,7 +136,7 @@ export function registerBot(ctx: Ctx, client: any, store: Store, nyt: NytClient,
         const av = u ? avatarUrl(ctx.disc, u) : null;
         return void say(channelId, [
           '**Wordle status**',
-          `Channel: ${g?.channel_id ? `<#${g.channel_id}>` : '*not set*'} · Time: ${g?.post_time ?? cfg.defaultPostTime} · Timezone: ${g?.timezone ?? tzDefault} · Live result cards: ${g && !g.live_posts ? 'off' : 'on'}`,
+          `Channel: ${g?.channel_id ? `<#${g.channel_id}>` : '*not set*'} · Time: ${g?.post_time ?? cfg.defaultPostTime} · Timezone: ${g?.timezone ?? tzDefault} · Live result cards: ${g && !g.live_posts ? 'off' : 'on'} · Mentions: ${g?.mention_mode ?? 'quiet'}`,
           `Puzzle date (${cfg.puzzleTimezone}): ${today} — NYT puzzle ${puzzle ? `OK (#${puzzle.puzzle_no})` : '**unavailable**'}`,
           `Instance ${ctx.disc.version} · web app ${cfg.publicUrl}`,
           `Your avatar URL: ${av ? `\`${av}\`` : '*none (have you signed in to the web app?)*'}`,

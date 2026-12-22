@@ -5,15 +5,19 @@ import { fetchAvatarImage } from './avatar.js';
 import { evaluate, emojiGrid, scoreLabel, type Status } from './game.js';
 import { renderLeaderboard } from './render.js';
 import { isMember } from './leaderboard.js';
+import { buildAttempts } from './mentions.js';
 
 const PRAISE = ['Genius', 'Magnificent', 'Impressive', 'Splendid', 'Great', 'Phew'];
 
-/** Never contains letters from guesses or the answer: only the score and a mention. */
+/**
+ * Never contains letters from guesses or the answer: only the score and a mention. Deliberately no markdown (bold):
+ * Fluxer keeps markdown in push previews, so it would show as literal asterisks on a lock screen.
+ */
 export function finishText(userId: string, puzzleNo: number, status: Status, count: number): string {
   const label = scoreLabel(status, count);
   return status === 'won'
-    ? `🎉 <@${userId}> solved Wordle No. ${puzzleNo} in **${label}**: ${PRAISE[Math.min(Math.max(count, 1), 6) - 1]}!`
-    : `<@${userId}> finished Wordle No. ${puzzleNo} with **${label}**. Better luck tomorrow!`;
+    ? `🎉 <@${userId}> solved Wordle No. ${puzzleNo} in ${label}: ${PRAISE[Math.min(Math.max(count, 1), 6) - 1]}!`
+    : `<@${userId}> finished Wordle No. ${puzzleNo} with ${label}. Better luck tomorrow!`;
 }
 
 /**
@@ -40,17 +44,13 @@ export async function postFinish(ctx: Ctx, store: Store, ev: FinishEvent): Promi
 
   const content = finishText(ev.userId, puzzle.puzzle_no, ev.status, ev.guesses.length);
   const files = png ? [{ name: `wordle-${puzzle.puzzle_no}-result.png`, data: png, contentType: 'image/png' }] : undefined;
-  const attempts: any[] = [];
-  const quiet = { allowed_mentions: { parse: [] } }; // post without pinging the player, even in the fallbacks
   const text = `${content}\n${emojiGrid(rows)}`;
-  if (files) attempts.push({ content, files, ...quiet }, { content, files });
-  attempts.push({ content: text, ...quiet }, { content: text });
 
   let posted = 0;
   for (const g of targets) {
     if (!(await isMember(ctx, store, g.id, ev.userId))) continue;
     let ok = false;
-    for (const body of attempts) {
+    for (const body of buildAttempts(g.mention_mode, content, files, text)) {
       try { await ctx.api.channels.createMessage(g.channel_id!, body); ok = true; break; }
       catch (e) { console.warn(`[livepost] attempt failed in guild ${g.id}:`, (e as any)?.message ?? e); }
     }

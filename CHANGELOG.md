@@ -6,18 +6,27 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `!wordle mentions ping|quiet` (per community): `ping` makes the player mentions in result cards and the daily recap real
+  mentions, so names show in phone push notifications; `quiet` (default) keeps them non-notifying.
 - `docs/privacy.md`: what is stored, who can see it, and how to delete a player's data.
-- CI status badge; README now states which Fluxer versions and hosts have been tested.
-- Tests for per-timezone scheduling, mention fallbacks, and concurrent guesses.
+- README FAQ (do you need to self-host Fluxer, running several instances, push-notification names), a CI status badge,
+  and a note on which Fluxer versions and hosts have been tested.
+- Tests for per-timezone scheduling, mention fallbacks, concurrent guesses, and the bot commands themselves.
+
+### Changed
+- Result cards and the daily recap no longer use bold text: Fluxer keeps markdown in push previews, so it showed as
+  literal asterisks on lock screens.
 
 ### Fixed
+- `!wordle post yesterday` followed by `!wordle post today` no longer trips the cooldown; the 60-second cooldown is now
+  per community and per requested day.
 - Settings are validated at startup. A post time like `8:30` (no leading zero) used to mean the daily leaderboard
   silently never posted; a mistyped `PUZZLE_TIMEZONE` used to crash the app at runtime.
 - The daily post never reports a puzzle day that is still being played in `PUZZLE_TIMEZONE` (communities far east of it
   used to post mid-puzzle), and it still fires at each community's own local post time in every timezone.
   `!wordle post` uses the same puzzle-day rule.
-- When the leaderboard image or a result card falls back to plain text, mentions are still suppressed, so the fallback
-  no longer pings players.
+- When the leaderboard image or a result card falls back to plain text, mentions still follow the community's mention
+  setting, so the fallback no longer pings players in `quiet` mode.
 - The hourly maintenance job can no longer crash the process with an unhandled rejection.
 - Deployment guide: updates no longer fail with git's "dubious ownership" error.
 

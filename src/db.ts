@@ -5,7 +5,8 @@ import type { HistoryRow } from './stats.js';
 export interface UserRow { id: string; username: string; global_name: string | null; avatar: string | null; updated_at: number }
 export interface PuzzleRow { date: string; puzzle_no: number; solution: string; fetched_at: number }
 export interface GameRow { user_id: string; puzzle_date: string; guesses: string[]; status: 'playing' | 'won' | 'lost'; started_at: number; finished_at: number | null }
-export interface GuildRow { id: string; channel_id: string | null; timezone: string; post_time: string; live_posts: number }
+export type MentionMode = 'quiet' | 'ping';
+export interface GuildRow { id: string; channel_id: string | null; timezone: string; post_time: string; live_posts: number; mention_mode: MentionMode }
 
 const SCHEMA = `
 CREATE TABLE users(id TEXT PRIMARY KEY, username TEXT NOT NULL, global_name TEXT, avatar TEXT, updated_at INTEGER NOT NULL);
@@ -33,6 +34,10 @@ export class Store {
     if (v < 2) { // v2: per-community switch for the "post when someone finishes" messages (on by default)
       this.db.exec('ALTER TABLE guilds ADD COLUMN live_posts INTEGER NOT NULL DEFAULT 1');
       this.db.exec('PRAGMA user_version = 2');
+    }
+    if (v < 3) { // v3: how mentions in the bot's posts behave: 'quiet' (no notification) or 'ping' (names show in push, player is notified)
+      this.db.exec("ALTER TABLE guilds ADD COLUMN mention_mode TEXT NOT NULL DEFAULT 'quiet'");
+      this.db.exec('PRAGMA user_version = 3');
     }
   }
   close() { this.db.close(); }
@@ -88,17 +93,17 @@ export class Store {
 
   // ---- guilds
   getGuild(id: string): GuildRow | undefined {
-    return this.db.prepare('SELECT id,channel_id,timezone,post_time,live_posts FROM guilds WHERE id=?').get(id) as GuildRow | undefined;
+    return this.db.prepare('SELECT id,channel_id,timezone,post_time,live_posts,mention_mode FROM guilds WHERE id=?').get(id) as GuildRow | undefined;
   }
   listConfiguredGuilds(): GuildRow[] {
-    return this.db.prepare('SELECT id,channel_id,timezone,post_time,live_posts FROM guilds WHERE channel_id IS NOT NULL').all() as unknown as GuildRow[];
+    return this.db.prepare('SELECT id,channel_id,timezone,post_time,live_posts,mention_mode FROM guilds WHERE channel_id IS NOT NULL').all() as unknown as GuildRow[];
   }
   upsertGuild(id: string, patch: Partial<Omit<GuildRow, 'id'>>, defaults: { timezone: string; post_time: string }) {
-    const cur = this.getGuild(id) ?? { id, channel_id: null, ...defaults, live_posts: 1 };
+    const cur = this.getGuild(id) ?? { id, channel_id: null, ...defaults, live_posts: 1, mention_mode: 'quiet' as MentionMode };
     const next = { ...cur, ...patch };
-    this.db.prepare(`INSERT INTO guilds(id,channel_id,timezone,post_time,live_posts,updated_at) VALUES(?,?,?,?,?,?)
-      ON CONFLICT(id) DO UPDATE SET channel_id=excluded.channel_id, timezone=excluded.timezone, post_time=excluded.post_time, live_posts=excluded.live_posts, updated_at=excluded.updated_at`)
-      .run(id, next.channel_id, next.timezone, next.post_time, next.live_posts, Date.now());
+    this.db.prepare(`INSERT INTO guilds(id,channel_id,timezone,post_time,live_posts,mention_mode,updated_at) VALUES(?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET channel_id=excluded.channel_id, timezone=excluded.timezone, post_time=excluded.post_time, live_posts=excluded.live_posts, mention_mode=excluded.mention_mode, updated_at=excluded.updated_at`)
+      .run(id, next.channel_id, next.timezone, next.post_time, next.live_posts, next.mention_mode, Date.now());
   }
   getMemberCache(guildId: string, userId: string): { is_member: number; checked_at: number } | undefined {
     return this.db.prepare('SELECT is_member, checked_at FROM guild_players WHERE guild_id=? AND user_id=?').get(guildId, userId) as any;

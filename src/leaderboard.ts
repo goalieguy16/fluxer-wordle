@@ -3,6 +3,7 @@ import type { Ctx } from './fluxer.js';
 import { fetchAvatarImage } from './avatar.js';
 import { evaluate, emojiGrid, scoreLabel } from './game.js';
 import { groupStreak } from './stats.js';
+import { buildAttempts } from './mentions.js';
 import { renderLeaderboard, type PlayerCard } from './render.js';
 
 const MEMBER_TTL_OK = 7 * 86_400_000;
@@ -49,7 +50,7 @@ export async function buildEntries(ctx: Ctx, store: Store, guildId: string, date
 
 export function formatText(entries: Entry[], streak: number, when: string, playUrl: string): string {
   const head = streak >= 2
-    ? `**Your group is on a ${streak} day streak!** 🔥 Here are ${when}'s results:`
+    ? `Your group is on a ${streak} day streak! 🔥 Here are ${when}'s results:`
     : `Here are ${when}'s results:`;
   const lines: string[] = [];
   for (let i = 0; i < entries.length;) {
@@ -97,10 +98,7 @@ export async function postLeaderboard(
   const files = png ? [{ name: `wordle-${puzzle!.puzzle_no}.png`, data: png, contentType: 'image/png' }] : undefined;
   const fallbackText = content + '\n\n' + shown.map((e) => `<@${e.game.user_id}> ${e.label}\n${emojiGrid(e.game.guesses.map((g) => evaluate(g, puzzle!.solution)))}`).join('\n\n');
   // Try richest first; degrade gracefully if this Fluxer version rejects something.
-  const attempts: any[] = [];
-  const quiet = { allowed_mentions: { parse: [] } }; // post without pinging everyone mentioned, even in the fallbacks
-  if (files) attempts.push({ content, files, ...quiet }, { content, files });
-  attempts.push({ content: fallbackText.slice(0, 3900), ...quiet }, { content: fallbackText.slice(0, 3900) });
+  const attempts = buildAttempts(guild.mention_mode, content, files, fallbackText.slice(0, 3900));
   let lastErr: unknown;
   for (const body of attempts) {
     try {
