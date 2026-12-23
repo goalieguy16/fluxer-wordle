@@ -19,6 +19,21 @@ export function evaluate(guess: string, solution: string): Mark[] {
   return marks;
 }
 
+export function meetsHardMode(guess: string, previous: string[], solution: string): boolean {
+  return previous.every((prev) => {
+    const marks = evaluate(prev, solution);
+    const needed: Record<string, number> = {};
+    for (let i = 0; i < WORD_LENGTH; i++) {
+      // If any previous characters were correct (green) then the new guess must contain those characters in the same spot(s)
+      if (marks[i] === 'correct' && guess[i] !== prev[i]) return false;
+      // If any previous characters were not absent (yellow) then mark them as needed since the new guess must contain those characters
+      if (marks[i] !== 'absent') needed[prev[i]!] = (needed[prev[i]!] ?? 0) + 1;
+    }
+    // Check that the new guess contains every needed character
+    return Object.entries(needed).every(([ch, n]) => guess.split(ch).length - 1 >= n);
+  });
+}
+
 export type Status = 'playing' | 'won' | 'lost';
 
 export function statusFor(guesses: string[], solution: string): Status {
