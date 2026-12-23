@@ -97,13 +97,15 @@ async function submit() {
   const r = activeRow();
   if (current.length < COLS) { shake(r); return toast('Not enough letters'); }
   busy = true;
-  const { ok, body } = await api('/api/guess', { method: 'POST', body: JSON.stringify({ word: current }) });
+  const hardmode = document.documentElement.dataset.hardmode === 'on';
+  const { ok, body } = await api('/api/guess', { method: 'POST', body: JSON.stringify({ word: current, hardmode }) });
   if (!ok) {
     busy = false;
     if (body?.error === 'not_in_list') { shake(r); return toast('Not in word list'); }
     if (body?.error === 'unauthenticated') return showLogin();
     if (body?.error === 'game_over') return load();
     if (body?.error === 'puzzle_unavailable') return toast('Puzzle unavailable right now', 2500);
+    if (body?.error === 'hard_mode') { shake(r); return toast('Hard Mode: use all revealed hints', 2000); }
     return toast('Something went wrong', 2000);
   }
   const marks = body.guesses[r].marks, word = body.guesses[r].word;
@@ -172,6 +174,14 @@ $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') clos
 $('#btn-share').onclick = async () => {
   try { await navigator.clipboard.writeText(game.share); toast('Copied results to clipboard'); }
   catch { const ta = Object.assign(document.createElement('textarea'), { value: game.share }); document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('Copied results to clipboard'); }
+};
+setHardMode(localStorage.getItem('hardmode') ?? 'off');
+function setHardMode(m) { document.documentElement.dataset.hardmode = m; localStorage.setItem('hardmode', m); $('#btn-hardmode').setAttribute('aria-pressed', String(m === 'on')); }
+$('#btn-hardmode').onclick = () => {
+  const m = document.documentElement.dataset.hardmode === 'off' ? 'on' : 'off';
+  if (m === 'on' && game?.status === 'playing' && game.guesses.length > 0) return toast('Hard Mode can only be enabled before your first guess', 2000);
+  setHardMode(m);
+  toast(m === 'on' ? 'Hard Mode on' : 'Hard Mode off', 1200);
 };
 $('#btn-logout').onclick = async () => { await api('/api/logout', { method: 'POST', body: '{}' }); location.reload(); };
 $('#btn-retry').onclick = () => load();

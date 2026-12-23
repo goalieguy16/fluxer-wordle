@@ -12,6 +12,7 @@ All notable changes to this project are documented here. The format follows
 - README FAQ (do you need to self-host Fluxer, running several instances, push-notification names), a CI status badge,
   and a note on which Fluxer versions and hosts have been tested.
 - Tests for per-timezone scheduling, mention fallbacks, concurrent guesses, and the bot commands themselves.
+- Hard mode toggle in the web app (defaults to off). User enables it and the server enforces it.
 
 ### Changed
 - Result cards and the daily recap no longer use bold text: Fluxer keeps markdown in push previews, so it showed as

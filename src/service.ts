@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Store, UserRow } from './db.js';
 import type { NytClient } from './nyt.js';
-import { evaluate, statusFor, MAX_GUESSES, WORD_LENGTH, emojiGrid, type Mark, type Status } from './game.js';
+import { evaluate, meetsHardMode, statusFor, MAX_GUESSES, WORD_LENGTH, emojiGrid, type Mark, type Status } from './game.js';
 import { computeStats, type UserStats } from './stats.js';
 import { localDate, nextMidnightMs } from './dates.js';
 
@@ -37,7 +37,7 @@ export class GameService {
     return this.view(user.id, date, puzzle.puzzle_no, puzzle.solution, game.guesses, game.status);
   }
 
-  async guess(user: UserRow, raw: unknown): Promise<GameView> {
+  async guess(user: UserRow, raw: unknown, hardmode = false): Promise<GameView> {
     const word = String(raw ?? '').trim().toLowerCase();
     if (word.length !== WORD_LENGTH || !/^[a-z]+$/.test(word)) throw new GameError('too_short');
     const date = this.today();
@@ -46,6 +46,7 @@ export class GameService {
     const game = this.store.getGame(user.id, date) ?? this.store.createGame(user.id, date);
     if (game.status !== 'playing') throw new GameError('game_over');
     if (!this.allowed.has(word) && word !== puzzle.solution) throw new GameError('not_in_list');
+    if (hardmode && !meetsHardMode(word, game.guesses, puzzle.solution)) throw new GameError('hard_mode');
     const guesses = [...game.guesses, word];
     const status = statusFor(guesses, puzzle.solution);
     this.store.saveGame(user.id, date, guesses, status);

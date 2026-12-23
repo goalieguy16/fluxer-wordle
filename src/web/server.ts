@@ -134,7 +134,10 @@ export async function buildServer(cfg: Config, store: Store, disc: Discovery | n
     }
   };
   app.get('/api/game', guarded((u) => game.getState(u)));
-  app.post('/api/guess', guarded((u, req) => game.guess(u, (req.body as any)?.word)));
+  app.post('/api/guess', guarded((u, req) => {
+    const b = req.body as any;
+    return game.guess(u, b?.word, b?.hardmode === true);
+  }));
 
   await app.register(fastifyStatic, { root: path.resolve(process.cwd(), 'public'), index: 'index.html' });
   return app;

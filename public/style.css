@@ -96,3 +96,5 @@ main { flex: 1; display: flex; flex-direction: column; align-items: center; min-
 @media (prefers-reduced-motion: reduce) { .tile.pop, .tile.bounce, .row.shake { animation: none; } }
 /* In-app toggle (header button) turns every animation off. */
 [data-motion="off"] * { animation-duration: .01ms !important; animation-delay: 0ms !important; }
+/* Hard mode button toggle status */
+#btn-hardmode[aria-pressed="true"] { color: var(--correct); }

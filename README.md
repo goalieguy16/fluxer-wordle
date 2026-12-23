@@ -27,6 +27,7 @@ instance needs its own application and bot token, and one running copy of this a
 - **Streaks and stats**: per-player streaks, win rate and guess distribution, plus a group streak.
 - **Multi-community**: each community has its own results channel, post time, timezone and leaderboard. A player's game history is shared by all communities served by the same bot (see [Data and privacy](docs/privacy.md)).
 - **Small footprint**: one Node.js process, one SQLite file, no Docker required.
+- **Hard mode**: an optional toggle that requires later guesses to use every revealed hint.
 
 ## Requirements
 
