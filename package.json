@@ -30,10 +30,10 @@
     "@discordjs/core": "^2.0.0",
     "@discordjs/rest": "^2.4.0",
     "@discordjs/ws": "^2.0.0",
-    "@fastify/cookie": "^11.0.0",
+    "@fastify/cookie": "^11.1.6",
     "@fastify/static": "^11.0.0",
     "@napi-rs/canvas": "^0.1.65",
-    "fastify": "^5.12.9"
+    "fastify": "^5.12.10"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
