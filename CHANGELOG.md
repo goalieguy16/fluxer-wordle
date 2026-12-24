@@ -19,6 +19,12 @@ All notable changes to this project are documented here. The format follows
   literal asterisks on lock screens.
 
 ### Fixed
+- A browser tab left open past midnight no longer applies guesses to the new day's puzzle. Each guess now carries the day
+  and row count the page believes it is on; if the server is on a new day (`wrong_day`) or another tab has played
+  (`out_of_sync`), the guess is refused and the page reloads the right game instead of freezing or drawing the guess
+  in the wrong row. Open tabs also switch to the new puzzle on their own at midnight and when you return to them.
+- A dropped connection while submitting a guess no longer leaves the on-screen keyboard dead.
+- The "next puzzle" time was an hour off on the two daylight-saving change days each year.
 - `!wordle post yesterday` followed by `!wordle post today` no longer trips the cooldown; the 60-second cooldown is now
   per community and per requested day.
 - Settings are validated at startup. A post time like `8:30` (no leading zero) used to mean the daily leaderboard

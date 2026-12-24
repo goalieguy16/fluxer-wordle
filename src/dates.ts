@@ -42,12 +42,18 @@ export function daysBetween(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
 }
 
-/** Epoch ms of the next local midnight in tz (ignores the odd DST-change hour). */
+/**
+ * Epoch ms of the next local midnight in tz (within one second). Searches for the moment the local date changes, so days
+ * that are 23 or 25 hours long (daylight-saving changes) are handled correctly.
+ */
 export function nextMidnightMs(tz: string, at: Date = new Date()): number {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(at);
-  const g = (t: string) => Number(parts.find((p) => p.type === t)!.value);
-  const elapsed = g('hour') * 3600 + g('minute') * 60 + g('second');
-  return at.getTime() + (86_400 - elapsed) * 1000;
+  const today = localDate(tz, at);
+  let lo = at.getTime(), hi = lo + 26 * 3_600_000; // a day change always happens within 26 hours
+  while (hi - lo > 1000) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (localDate(tz, new Date(mid)) === today) lo = mid; else hi = mid;
+  }
+  return hi;
 }
 
 export function isValidTimezone(tz: string): boolean {

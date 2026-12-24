@@ -97,26 +97,34 @@ async function submit() {
   const r = activeRow();
   if (current.length < COLS) { shake(r); return toast('Not enough letters'); }
   busy = true;
-  const hardmode = document.documentElement.dataset.hardmode === 'on';
-  const { ok, body } = await api('/api/guess', { method: 'POST', body: JSON.stringify({ word: current, hardmode }) });
-  if (!ok) {
+  try {
+    const hardmode = document.documentElement.dataset.hardmode === 'on';
+    // Say which day and which row this guess is for, so a stale tab can never land in the wrong game.
+    const { ok, body } = await api('/api/guess', { method: 'POST', body: JSON.stringify({ word: current, hardmode, date: game.date, guesses: game.guesses.length }) });
+    if (!ok) {
+      if (body?.error === 'not_in_list') { shake(r); return toast('Not in word list'); }
+      if (body?.error === 'unauthenticated') return showLogin();
+      if (body?.error === 'wrong_day') { toast('A new puzzle is ready. Loading it…', 2500); return await load(); }
+      if (body?.error === 'out_of_sync' || body?.error === 'game_over') { toast('This game was updated in another tab. Refreshing…', 2500); return await load(); }
+      if (body?.error === 'puzzle_unavailable') return toast('Puzzle unavailable right now', 2500);
+      if (body?.error === 'hard_mode') { shake(r); return toast('Hard Mode: use all revealed hints', 2000); }
+      return toast('Something went wrong', 2000);
+    }
+    // Trust the server's list over our own row counter: if they ever disagree, redraw from the server.
+    if (body.guesses.length - 1 !== r) { game = body; render(); return; }
+    const marks = body.guesses[r].marks, word = body.guesses[r].word;
+    await reveal(r, word, marks);
+    game = body; current = ''; updateKeys(marks, word);
+    if (game.status === 'won') {
+      await bounce(r); toast(WIN_WORDS[Math.min(r, 5)], 2000); setTimeout(() => openModal(), 2200);
+    } else if (game.status === 'lost') {
+      toast(game.solution.toUpperCase(), 0); setTimeout(() => openModal(), 2200);
+    }
+  } catch (err) { // a dropped connection or unexpected error must never leave the keyboard dead
+    console.error(err); toast('Connection problem. Please try again.', 2500);
+  } finally {
     busy = false;
-    if (body?.error === 'not_in_list') { shake(r); return toast('Not in word list'); }
-    if (body?.error === 'unauthenticated') return showLogin();
-    if (body?.error === 'game_over') return load();
-    if (body?.error === 'puzzle_unavailable') return toast('Puzzle unavailable right now', 2500);
-    if (body?.error === 'hard_mode') { shake(r); return toast('Hard Mode: use all revealed hints', 2000); }
-    return toast('Something went wrong', 2000);
   }
-  const marks = body.guesses[r].marks, word = body.guesses[r].word;
-  await reveal(r, word, marks);
-  game = body; current = ''; updateKeys(marks, word);
-  if (game.status === 'won') {
-    await bounce(r); toast(WIN_WORDS[Math.min(r, 5)], 2000); setTimeout(() => openModal(), 2200);
-  } else if (game.status === 'lost') {
-    toast(game.solution.toUpperCase(), 0); setTimeout(() => openModal(), 2200);
-  }
-  busy = false;
 }
 
 async function reveal(r, word, marks) {
@@ -165,7 +173,7 @@ function tick() {
   const ms = Math.max(0, game.nextPuzzleAt - Date.now());
   const p = (n) => String(n).padStart(2, '0');
   $('#countdown').textContent = `${p(Math.floor(ms / 3.6e6))}:${p(Math.floor(ms / 6e4) % 60)}:${p(Math.floor(ms / 1e3) % 60)}`;
-  if (ms === 0) { clearInterval(timer); location.reload(); }
+  if (ms === 0) { clearInterval(timer); checkRollover(); }
 }
 function closeModal() { $('#modal').hidden = true; clearInterval(timer); }
 $('#btn-stats').onclick = openModal;
@@ -190,6 +198,27 @@ $('#btn-retry').onclick = () => load();
 function show(which) { for (const id of ['game', 'login', 'unavailable']) $('#' + id).hidden = id !== which; }
 function showLogin() { show('login'); $('#meta').hidden = true; $('#btn-logout').hidden = true; }
 
+// ---------- day rollover: a tab left open overnight must move to the new puzzle, not keep playing yesterday's board
+let rolloverTimer = null, checkingRollover = false;
+function scheduleRollover() {
+  clearTimeout(rolloverTimer);
+  if (!game) return;
+  rolloverTimer = setTimeout(checkRollover, Math.max(1000, Math.min(game.nextPuzzleAt - Date.now() + 1500, 2 ** 31 - 1)));
+}
+async function checkRollover() {
+  if (!game || checkingRollover || Date.now() < game.nextPuzzleAt) return;
+  if (busy) { clearTimeout(rolloverTimer); rolloverTimer = setTimeout(checkRollover, 2000); return; }
+  checkingRollover = true;
+  try {
+    const g = await api('/api/game');
+    if (g.ok && g.body.date !== game.date) { location.reload(); return; } // the server really is on a new day
+  } catch { /* offline: try again below */ } finally { checkingRollover = false; }
+  clearTimeout(rolloverTimer); rolloverTimer = setTimeout(checkRollover, 30000); // our clock may be a little ahead, or the new puzzle isn't ready yet
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkRollover(); });
+addEventListener('focus', checkRollover);
+addEventListener('pageshow', checkRollover);
+
 async function load() {
   const me = await api('/api/me');
   if (me.status === 401) return showLogin();
@@ -197,7 +226,7 @@ async function load() {
   const g = await api('/api/game');
   if (g.status === 401) return showLogin();
   if (!g.ok) { show('unavailable'); return; }
-  game = g.body; show('game'); render();
+  game = g.body; show('game'); render(); scheduleRollover();
   if (game.status !== 'playing') { toast(game.status === 'won' ? WIN_WORDS[Math.min(game.guesses.length - 1, 5)] : game.solution.toUpperCase(), game.status === 'won' ? 1800 : 0); setTimeout(openModal, 500); }
 }
 load();
