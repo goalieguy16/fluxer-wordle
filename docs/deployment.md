@@ -68,6 +68,9 @@ or use `sqlite3 data/wordle.db ".backup backup.db"` for a consistent copy.
 
 ## Updating
 
+The app tells you when a new release exists: look for `[update]` in `journalctl -u fluxer-wordle`, or run `!wordle status`.
+Read the [changelog](../CHANGELOG.md) first, then:
+
 ```bash
 cd /opt/fluxer-wordle
 # Run git and npm as the owner. A plain `sudo git pull` fails with "detected dubious ownership" on git 2.35.2+.

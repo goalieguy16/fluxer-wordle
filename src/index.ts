@@ -7,6 +7,8 @@ import { buildServer } from './web/server.js';
 import { registerBot } from './bot.js';
 import { startScheduler } from './scheduler.js';
 import { postFinish } from './livepost.js';
+import { readPackageInfo } from './version.js';
+import { UpdateChecker } from './update.js';
 import { localDate } from './dates.js';
 
 const problems = validateConfig();
@@ -36,7 +38,11 @@ console.log(`[web] listening on :${config.port}, public URL ${config.publicUrl}`
 
 const { gateway, client, api } = createFluxer(config, disc);
 const ctx: Ctx = { cfg: config, disc, api };
-registerBot(ctx, client, store, nyt, config.puzzleTimezone);
+const pkg = readPackageInfo();
+const updates = new UpdateChecker({ current: pkg.version, repo: config.updateRepo || pkg.repo, enabled: config.updateCheck });
+const stopUpdates = updates.start();
+console.log(`[init] fluxer-wordle v${pkg.version}${config.updateCheck ? '' : ' (update check off)'}`);
+registerBot(ctx, client, store, nyt, config.puzzleTimezone, updates);
 // Post a result card the moment someone finishes (never blocks the player's HTTP request).
 game.onFinish = (e) => {
   postFinish(ctx, store, e)
@@ -58,7 +64,7 @@ const maintTimer = setInterval(maintenance, 60 * 60_000);
 
 const shutdown = async (sig: string) => {
   console.log(`[init] ${sig}, shutting down`);
-  stopScheduler(); clearInterval(maintTimer);
+  stopScheduler(); stopUpdates(); clearInterval(maintTimer);
   try { await gateway.destroy(); } catch {}
   await app.close(); store.close(); process.exit(0);
 };

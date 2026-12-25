@@ -29,6 +29,19 @@ Node.js 22.13+ is required (see `.nvmrc`).
   and degrade gracefully (the code already retries with simpler message payloads).
 - The web app is intentionally dependency-free plain JS/CSS with no build step.
 
+## Making a release (maintainers)
+
+Versions are `MAJOR.MINOR.PATCH`: **patch** for fixes only, **minor** for new backward-compatible features, **major**
+for breaking changes (a renamed setting, a removed command, a manual migration step).
+
+1. Move the *Unreleased* entries in `CHANGELOG.md` under a new `## [X.Y.Z] - date` heading and update the links at the bottom.
+2. `npm version X.Y.Z --no-git-tag-version` (updates `package.json` and `package-lock.json`), commit, and push to `main` once CI is green.
+3. Tag that commit and push the tag: `git tag -a vX.Y.Z -m "vX.Y.Z" && git push origin vX.Y.Z`.
+4. On GitHub: **Releases → Draft a new release**, choose the tag, paste the changelog section as the notes, and **Publish release**.
+
+Step 4 matters: running instances learn about updates from the latest *published release*, not from tags or commits.
+Mark release candidates as "pre-release" and instances will ignore them.
+
 ## Reporting bugs
 
 Use the issue template and include your Fluxer version, Node version, and relevant log lines (remove tokens and IDs you

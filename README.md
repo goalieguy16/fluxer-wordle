@@ -110,6 +110,8 @@ All settings are environment variables (see [`.env.example`](.env.example)).
 | `ALLOWED_WORDS_PATH` | no | `./data/allowed.txt` | Valid-guess list, one word per line |
 | `NYT_URL` | no | NYT daily endpoint | Override the answer source |
 | `FONT_PATH` | no | `./data/fonts/Inter.ttf` | Font used for leaderboard images |
+| `UPDATE_CHECK` | no | on | Once a day, check GitHub for a newer release (shown in the log and `!wordle status`). `off` disables it |
+| `UPDATE_CHECK_REPO` | no | repository in `package.json` | GitHub `owner/name` to check, for forks |
 | `DEV_LOGIN` | no | off | Enables `/dev-login`. Refused at startup unless `PUBLIC_URL` is localhost |
 
 Settings are checked at startup: a bad timezone, a post time like `8:30` instead of `08:30`, or an invalid port stops the
@@ -162,6 +164,12 @@ website and the bot, in one) that signs in to Fluxer as a bot account and has to
 server, a spare PC, a Raspberry Pi or a small VPS. It also needs a web address for the game page (see
 [docs/deployment.md](docs/deployment.md)). Hosted Fluxer ([fluxer.app](https://fluxer.app)) should work the same way but
 is untested.
+
+**How will I know there's a new version?**
+The app checks GitHub once a day for a newer [release](https://github.com/goalieguy16/fluxer-wordle/releases). If there is
+one, it logs a message and `!wordle status` (admins) says so. It never updates itself: follow
+[Updating](docs/deployment.md#updating) when you're ready. Versions follow [semantic versioning](https://semver.org/)
+(`MAJOR.MINOR.PATCH`); the [changelog](CHANGELOG.md) lists what changed. Set `UPDATE_CHECK=off` to disable the check.
 
 **Can one copy serve more than one Fluxer instance?**
 No. Each instance has its own application and bot token, and one running copy is tied to one instance. To serve a second

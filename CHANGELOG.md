@@ -5,14 +5,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-24
+
 ### Added
+- Update notice: once a day the app asks GitHub whether a newer release exists and says so in the log and in
+  `!wordle status` (which now also shows the running version). It only reads public release information and never
+  updates anything. Turn it off with `UPDATE_CHECK=off`; forks can use `UPDATE_CHECK_REPO`.
 - `!wordle mentions ping|quiet` (per community): `ping` makes the player mentions in result cards and the daily recap real
   mentions, so names show in phone push notifications; `quiet` (default) keeps them non-notifying.
 - `docs/privacy.md`: what is stored, who can see it, and how to delete a player's data.
 - README FAQ (do you need to self-host Fluxer, running several instances, push-notification names), a CI status badge,
   and a note on which Fluxer versions and hosts have been tested.
 - Tests for per-timezone scheduling, mention fallbacks, concurrent guesses, and the bot commands themselves.
-- Hard mode toggle in the web app (defaults to off). User enables it and the server enforces it.
+- Hard mode toggle in the web app (off by default); while it is on, the server enforces the rule. Thanks to @averyfollett (#10).
 
 ### Changed
 - Result cards and the daily recap no longer use bold text: Fluxer keeps markdown in push previews, so it showed as
@@ -62,3 +67,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 - Uses `@fastify/static` 11 (fixes known advisories in earlier versions); `npm audit` reports no vulnerabilities.
+
+[Unreleased]: https://github.com/goalieguy16/fluxer-wordle/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/goalieguy16/fluxer-wordle/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/goalieguy16/fluxer-wordle/releases/tag/v1.0.0

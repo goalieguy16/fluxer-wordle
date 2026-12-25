@@ -36,6 +36,10 @@ export const config = {
   adminUserIds: (env.ADMIN_USER_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
   nytUrl: trim(env.NYT_URL ?? 'https://www.nytimes.com/svc/wordle/v2'),
   allowedWordsPath: env.ALLOWED_WORDS_PATH ?? './data/allowed.txt',
+  /** Once a day, ask GitHub whether a newer release exists (log + `!wordle status` only). UPDATE_CHECK=off disables it. */
+  updateCheck: !['off', 'false', '0', 'no'].includes((env.UPDATE_CHECK ?? '').toLowerCase()),
+  /** GitHub "owner/name" to check. Defaults to the repository in package.json; forks can point at their own. */
+  updateRepo: env.UPDATE_CHECK_REPO ?? '',
   /** Enables /dev-login. Never enable on a real deployment. */
   devLogin: env.DEV_LOGIN === '1',
 };
@@ -59,6 +63,7 @@ export function validateConfig(c: Config = config, rawEnv: NodeJS.ProcessEnv = e
   // The scheduler compares "HH:MM" strings, so "8:30" would silently mean the leaderboard never posts.
   if (!isValidHM(c.defaultPostTime)) problems.push(`DEFAULT_POST_TIME "${c.defaultPostTime}" must be 24-hour HH:MM with a leading zero (e.g. 08:30)`);
   if (!Number.isInteger(c.port) || c.port < 1 || c.port > 65535) problems.push(`PORT "${rawEnv.PORT}" is not a valid port number`);
+  if (c.updateRepo && !/^[\w.-]+\/[\w.-]+$/.test(c.updateRepo)) problems.push(`UPDATE_CHECK_REPO "${c.updateRepo}" must look like owner/name`);
   if (c.devLogin && !isLocalUrl(c.publicUrl)) {
     problems.push('DEV_LOGIN=1 lets anyone sign in as anyone, so it only works when PUBLIC_URL is localhost. Remove it from .env');
   }

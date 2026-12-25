@@ -7,6 +7,7 @@ import { addDays, isValidHM, isValidTimezone, localDate } from './dates.js';
 import { computeStats } from './stats.js';
 import { postLeaderboard } from './leaderboard.js';
 import { Cooldown } from './cooldown.js';
+import type { UpdateChecker } from './update.js';
 
 const ADMINISTRATOR = 1n << 3n;
 const MANAGE_GUILD = 1n << 5n;
@@ -25,7 +26,7 @@ const HELP = (p: string, url: string) => [
   `\`${p}wordle status\` — show settings and run diagnostics`,
 ].join('\n');
 
-export function registerBot(ctx: Ctx, client: any, store: Store, nyt: NytClient, tzDefault: string) {
+export function registerBot(ctx: Ctx, client: any, store: Store, nyt: NytClient, tzDefault: string, updates?: UpdateChecker) {
   const { cfg, api } = ctx;
   const postCooldown = new Cooldown(60_000); // per community AND per day requested, so `post yesterday` then `post today` both work
   const say = (channelId: string, content: string) =>
@@ -139,6 +140,7 @@ export function registerBot(ctx: Ctx, client: any, store: Store, nyt: NytClient,
           `Channel: ${g?.channel_id ? `<#${g.channel_id}>` : '*not set*'} · Time: ${g?.post_time ?? cfg.defaultPostTime} · Timezone: ${g?.timezone ?? tzDefault} · Live result cards: ${g && !g.live_posts ? 'off' : 'on'} · Mentions: ${g?.mention_mode ?? 'quiet'}`,
           `Puzzle date (${cfg.puzzleTimezone}): ${today} — NYT puzzle ${puzzle ? `OK (#${puzzle.puzzle_no})` : '**unavailable**'}`,
           `Instance ${ctx.disc.version} · web app ${cfg.publicUrl}`,
+          ...(updates ? [`Wordle app: ${updates.describe()}`] : []),
           `Your avatar URL: ${av ? `\`${av}\`` : '*none (have you signed in to the web app?)*'}`,
         ].join('\n'));
       }

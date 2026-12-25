@@ -1,8 +1,16 @@
 {
   "name": "fluxer-wordle",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Daily Wordle for self-hosted Fluxer communities: web app, bot commands, and a daily spoiler-free leaderboard.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/goalieguy16/fluxer-wordle.git"
+  },
+  "homepage": "https://github.com/goalieguy16/fluxer-wordle#readme",
+  "bugs": {
+    "url": "https://github.com/goalieguy16/fluxer-wordle/issues"
+  },
   "keywords": [
     "fluxer",
     "wordle",
