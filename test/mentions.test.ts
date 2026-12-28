@@ -56,7 +56,9 @@ test('cooldown is per key and expires', () => {
 test('database upgrades from schema v2 to v3 (mention_mode, default quiet) keeping data', () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'wordle-')), 'v2.db');
   const old = new DatabaseSync(file);
-  old.exec(`CREATE TABLE guilds(id TEXT PRIMARY KEY, channel_id TEXT, timezone TEXT NOT NULL, post_time TEXT NOT NULL, updated_at INTEGER NOT NULL, live_posts INTEGER NOT NULL DEFAULT 1);
+  old.exec(`CREATE TABLE users(id TEXT PRIMARY KEY, username TEXT NOT NULL, global_name TEXT, avatar TEXT, updated_at INTEGER NOT NULL);
+    CREATE TABLE games(user_id TEXT NOT NULL, puzzle_date TEXT NOT NULL, guesses TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'playing', started_at INTEGER NOT NULL, finished_at INTEGER, PRIMARY KEY(user_id, puzzle_date));
+    CREATE TABLE guilds(id TEXT PRIMARY KEY, channel_id TEXT, timezone TEXT NOT NULL, post_time TEXT NOT NULL, updated_at INTEGER NOT NULL, live_posts INTEGER NOT NULL DEFAULT 1);
     INSERT INTO guilds(id,channel_id,timezone,post_time,updated_at,live_posts) VALUES('G1','c1','America/Chicago','07:00',1,0); PRAGMA user_version = 2;`);
   old.close();
   const s = new Store(file);
@@ -97,4 +99,21 @@ test('!wordle post: yesterday and today have separate cooldowns', async () => {
   assert.match(await say('!wordle post yesterday'), /yesterday leaderboard was just posted/);
   assert.match(await say('!wordle post today'), /Nobody has finished the today puzzle/, 'today must not be blocked by yesterday');
   assert.match(await say('!wordle post today'), /today leaderboard was just posted/);
+});
+
+test('database upgrades from schema v3 to v4: existing games stay normal-mode, existing players stay visible', () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'wordle-')), 'v3.db');
+  const old = new DatabaseSync(file);
+  old.exec(`CREATE TABLE users(id TEXT PRIMARY KEY, username TEXT NOT NULL, global_name TEXT, avatar TEXT, updated_at INTEGER NOT NULL);
+    CREATE TABLE games(user_id TEXT NOT NULL, puzzle_date TEXT NOT NULL, guesses TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'playing', started_at INTEGER NOT NULL, finished_at INTEGER, PRIMARY KEY(user_id, puzzle_date));
+    CREATE TABLE guilds(id TEXT PRIMARY KEY, channel_id TEXT, timezone TEXT NOT NULL, post_time TEXT NOT NULL, updated_at INTEGER NOT NULL, live_posts INTEGER NOT NULL DEFAULT 1, mention_mode TEXT NOT NULL DEFAULT 'quiet');
+    INSERT INTO users VALUES('1','old','Old Timer',NULL,5); INSERT INTO games VALUES('1','2026-12-01','["crane","about"]','won',1,2);
+    PRAGMA user_version = 3;`);
+  old.close();
+  const s = new Store(file);
+  assert.equal(s.getUser('1')!.opted_out, 0);
+  const g = s.getGame('1', '2026-12-01')!;
+  assert.deepEqual([g.guesses, g.status, g.hard_mode], [['crane', 'about'], 'won', 0]);
+  s.setOptOut({ id: '1', username: 'old' }, true); assert.equal(s.isOptedOut('1'), true);
+  s.close(); assert.equal(new Store(file).isOptedOut('1'), true, 'reopening keeps the setting');
 });

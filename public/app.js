@@ -106,6 +106,7 @@ async function submit() {
       if (body?.error === 'unauthenticated') return showLogin();
       if (body?.error === 'wrong_day') { toast('A new puzzle is ready. Loading it…', 2500); return await load(); }
       if (body?.error === 'out_of_sync' || body?.error === 'game_over') { toast('This game was updated in another tab. Refreshing…', 2500); return await load(); }
+      if (body?.error === 'rate_limited') return toast('Slow down a moment, then try again', 3000);
       if (body?.error === 'puzzle_unavailable') return toast('Puzzle unavailable right now', 2500);
       if (body?.error === 'hard_mode') { shake(r); return toast('Hard Mode: use all revealed hints', 2000); }
       return toast('Something went wrong', 2000);
@@ -184,12 +185,20 @@ $('#btn-share').onclick = async () => {
   catch { const ta = Object.assign(document.createElement('textarea'), { value: game.share }); document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('Copied results to clipboard'); }
 };
 setHardMode(localStorage.getItem('hardmode') ?? 'off');
-function setHardMode(m) { document.documentElement.dataset.hardmode = m; localStorage.setItem('hardmode', m); $('#btn-hardmode').setAttribute('aria-pressed', String(m === 'on')); }
+// `remember` also stores it as the player's preference for future puzzles. A game already under way keeps its own mode
+// (the server holds it), so showing that mode must not overwrite the preference.
+function setHardMode(m, remember = true) {
+  document.documentElement.dataset.hardmode = m;
+  if (remember) localStorage.setItem('hardmode', m);
+  $('#btn-hardmode').setAttribute('aria-pressed', String(m === 'on'));
+}
 $('#btn-hardmode').onclick = () => {
-  const m = document.documentElement.dataset.hardmode === 'off' ? 'on' : 'off';
-  if (m === 'on' && game?.status === 'playing' && game.guesses.length > 0) return toast('Hard Mode can only be enabled before your first guess', 2000);
-  setHardMode(m);
-  toast(m === 'on' ? 'Hard Mode on' : 'Hard Mode off', 1200);
+  const turningOn = document.documentElement.dataset.hardmode === 'off';
+  const midGame = game?.status === 'playing' && game.guesses.length > 0;
+  if (turningOn && midGame) return toast('Hard Mode can only be turned on before your first guess', 2200);
+  setHardMode(turningOn ? 'on' : 'off');
+  if (!turningOn && midGame && game.hardMode) return toast("Hard Mode off. Today's result won't count as Hard Mode", 3200);
+  toast(game && game.status !== 'playing' ? `Hard Mode ${turningOn ? 'on' : 'off'}: applies from the next puzzle` : `Hard Mode ${turningOn ? 'on' : 'off'}`, 1600);
 };
 $('#btn-logout').onclick = async () => { await api('/api/logout', { method: 'POST', body: '{}' }); location.reload(); };
 $('#btn-retry').onclick = () => load();
@@ -221,12 +230,14 @@ addEventListener('pageshow', checkRollover);
 
 async function load() {
   const me = await api('/api/me');
+  if (me.status === 429) { toast('Too many requests. Please wait a moment and refresh.', 5000); return; }
   if (me.status === 401) return showLogin();
   $('#btn-logout').hidden = false;
   const g = await api('/api/game');
   if (g.status === 401) return showLogin();
   if (!g.ok) { show('unavailable'); return; }
   game = g.body; show('game'); render(); scheduleRollover();
+  if (game.status === 'playing' && game.guesses.length > 0) setHardMode(game.hardMode ? 'on' : 'off', false); // the server's record wins for a game under way
   if (game.status !== 'playing') { toast(game.status === 'won' ? WIN_WORDS[Math.min(game.guesses.length - 1, 5)] : game.solution.toUpperCase(), game.status === 'won' ? 1800 : 0); setTimeout(openModal, 500); }
 }
 load();

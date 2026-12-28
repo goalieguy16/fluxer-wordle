@@ -18,13 +18,16 @@ test('config: a correct .env passes', () => {
 
 test('config: bad timezone, post time without leading zero, bad port and prod DEV_LOGIN are all reported', () => {
   const problems = validateConfig({ ...good, puzzleTimezone: 'America/Boston', defaultPostTime: '8:30', port: NaN, devLogin: true }, { PUBLIC_URL: 'https://w.test', PORT: 'abc' });
-  assert.equal(problems.length, 4, problems.join('\n'));
+  assert.equal(problems.length, 5, problems.join('\n')); // DEV_LOGIN is wrong twice: public URL and bind address
   assert.match(problems.join('\n'), /PUZZLE_TIMEZONE.*America\/Boston/);
   assert.match(problems.join('\n'), /DEFAULT_POST_TIME.*8:30/);
   assert.match(problems.join('\n'), /PORT/);
   assert.match(problems.join('\n'), /DEV_LOGIN/);
   // DEV_LOGIN is fine for local testing
-  assert.deepEqual(validateConfig({ ...good, devLogin: true, publicUrl: 'http://localhost:3000' }, { PUBLIC_URL: 'x' }), []);
+  assert.deepEqual(validateConfig({ ...good, devLogin: true, publicUrl: 'http://localhost:3000', host: '127.0.0.1' }, { PUBLIC_URL: 'x' }), []);
+  // ...but not while the port is reachable from the network (the default HOST is 0.0.0.0)
+  const exposed = validateConfig({ ...good, devLogin: true, publicUrl: 'http://localhost:3000', host: '0.0.0.0' }, { PUBLIC_URL: 'x' });
+  assert.equal(exposed.length, 1); assert.match(exposed[0]!, /HOST=127\.0\.0\.1/);
 });
 
 test('dates: "yesterday" is decided by the puzzle timezone, not the community timezone', () => {
@@ -86,4 +89,27 @@ test('bot: setup still works if this Fluxer build cannot list channels', async (
   const h = botHarness(async () => { throw new Error('404'); });
   await h.say('!wordle setup <#101>');
   assert.equal(h.store.getGuild('G')?.channel_id, '101');
+});
+
+test('startup: unsupported Node versions get a clear message; supported ones pass', async () => {
+  const { nodeVersionProblem } = await import('../src/nodecheck.js');
+  for (const bad of ['20.19.0', '22.0.0', '22.12.9', '18.20.4']) assert.match(nodeVersionProblem(bad)!, /needs Node\.js 22\.13 or newer.*Node/, bad);
+  for (const ok of ['22.13.0', '22.22.1', '24.0.0', '26.1.0']) assert.equal(nodeVersionProblem(ok), null, ok);
+  assert.equal(nodeVersionProblem(), null, 'the Node running these tests is supported');
+});
+
+test('startup: a missing valid-guess list is reported with the v1.2.0 move hint; a missing font is only a warning', async () => {
+  const { configWarnings } = await import('../src/config.js');
+  const problems = validateConfig({ ...good, allowedWordsPath: './data/allowed.txt' }, { PUBLIC_URL: 'https://w.test' });
+  assert.equal(problems.length, 1); assert.match(problems[0]!, /\.\/assets\/allowed\.txt/);
+  assert.equal(validateConfig({ ...good, fontPath: './nope.ttf' }, { PUBLIC_URL: 'https://w.test' }).length, 0, 'font problems must not stop startup');
+  assert.match(configWarnings({ ...good, fontPath: './nope.ttf' })[0]!, /Font not found/);
+  assert.deepEqual(configWarnings(good), []);
+});
+
+test('config: prefetch and backup counts are range-checked', () => {
+  for (const [k, v] of [['prefetchDays', 8], ['prefetchDays', 1.5], ['backupKeep', -1], ['backupKeep', 400]] as const) {
+    assert.ok(validateConfig({ ...good, [k]: v }, { PUBLIC_URL: 'https://w.test' }).some((p) => p.includes(k === 'prefetchDays' ? 'PREFETCH_DAYS' : 'BACKUP_KEEP')), `${k}=${v}`);
+  }
+  assert.deepEqual(validateConfig({ ...good, prefetchDays: 0, backupKeep: 0 }, { PUBLIC_URL: 'https://w.test' }), []);
 });

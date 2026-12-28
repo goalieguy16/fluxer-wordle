@@ -6,7 +6,7 @@ import { groupStreak } from './stats.js';
 import { buildAttempts } from './mentions.js';
 import { renderLeaderboard, type PlayerCard } from './render.js';
 
-const MEMBER_TTL_OK = 7 * 86_400_000;
+const MEMBER_TTL_OK = 86_400_000; // a player who left a community stops appearing within a day
 const MEMBER_TTL_NO = 3_600_000;
 const MAX_CARDS = 15;
 
@@ -36,6 +36,7 @@ export async function buildEntries(ctx: Ctx, store: Store, guildId: string, date
   const finished = store.finishedGames(date);
   console.log(`[leaderboard] guild ${guildId} ${date}: ${finished.length} finished game(s) to check`);
   for (const game of finished) {
+    if (store.isOptedOut(game.user_id)) continue; // opted-out players are never shown
     if (!(await isMember(ctx, store, guildId, game.user_id))) continue;
     entries.push({ game, won: game.status === 'won', label: scoreLabel(game.status, game.guesses.length) });
   }
@@ -57,10 +58,11 @@ export function formatText(entries: Entry[], streak: number, when: string, playU
     const label = entries[i]!.label;
     const group = entries.filter((e) => e.label === label);
     const crown = i === 0 && entries[0]!.won ? '👑 ' : '';
-    lines.push(`${crown}${label}: ${group.map((e) => `<@${e.game.user_id}>`).join(' ')}`);
+    lines.push(`${crown}${label}: ${group.map((e) => `<@${e.game.user_id}>${e.game.hard_mode ? '*' : ''}`).join(' ')}`);
     i += group.length;
   }
-  return `${head}\n${lines.join('\n')}\n\n[Play now!](${playUrl})`;
+  const legend = entries.some((e) => e.game.hard_mode) ? '\n* played on Hard Mode' : '';
+  return `${head}\n${lines.join('\n')}${legend}\n\n[Play now!](${playUrl})`;
 }
 
 export async function postLeaderboard(

@@ -5,7 +5,7 @@ import { avatarUrl } from './fluxer.js';
 import type { NytClient } from './nyt.js';
 import { addDays, isValidHM, isValidTimezone, localDate } from './dates.js';
 import { computeStats } from './stats.js';
-import { postLeaderboard } from './leaderboard.js';
+import { isMember, postLeaderboard } from './leaderboard.js';
 import { Cooldown } from './cooldown.js';
 import type { UpdateChecker } from './update.js';
 
@@ -17,6 +17,7 @@ const HELP = (p: string, url: string) => [
   `\`${p}wordle\` — get the link to play today's puzzle (${url})`,
   `\`${p}wordle stats [@user]\` — streaks and guess distribution`,
   `\`${p}wordle post [yesterday|today]\` — post the results leaderboard now`,
+  `\`${p}wordle optout\` / \`${p}wordle optin\` — hide yourself from result posts and other people's stats lookups (you can still play)`,
   '**Admin commands** (owner, or Manage Community / Administrator)',
   `\`${p}wordle setup #channel\` — post the daily results in that channel`,
   `\`${p}wordle time HH:MM\` — daily post time (24h, server timezone)`,
@@ -63,10 +64,23 @@ export function registerBot(ctx: Ctx, client: any, store: Store, nyt: NytClient,
 
       if (cmd === 'stats') {
         const target = /<@!?(\d+)>/.exec(args.join(' '))?.[1] ?? userId;
+        if (target !== userId) { // looking up someone else: only members of this community, and only if they share
+          if (!guildId) return void say(channelId, 'Look up other players from a community channel.');
+          if (store.isOptedOut(target)) return void say(channelId, 'That player has opted out of sharing their results.');
+          if (!(await isMember(ctx, store, guildId, target))) return void say(channelId, "I can't find that player in this community.");
+        }
         const s = computeStats(store.history(target), localDate(cfg.puzzleTimezone));
         const max = Math.max(1, ...s.distribution);
         const bars = s.distribution.map((n, i) => `${i + 1} ${'▇'.repeat(Math.round((n / max) * 12)) || '▏'} ${n}`).join('\n');
         return void say(channelId, `**Wordle stats for <@${target}>**\nPlayed **${s.played}** · Win **${s.winPct}%** · Streak **${s.currentStreak}** · Best **${s.maxStreak}**\n\`\`\`\n${bars}\n\`\`\``);
+      }
+
+      if (cmd === 'optout' || cmd === 'optin') {
+        const a = data.author;
+        store.setOptOut({ id: userId, username: a.username ?? userId, global_name: a.global_name ?? null, avatar: a.avatar ?? null }, cmd === 'optout');
+        return void say(channelId, cmd === 'optout'
+          ? "✅ You're opted out. I won't post your results or let others look up your stats, in any community. You can still play. Use `" + p + "wordle optin` to come back."
+          : "✅ You're opted back in. Your results can appear in result posts again.");
       }
 
       if (cmd === 'post') {

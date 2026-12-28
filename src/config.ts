@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { isValidHM, isValidTimezone } from './dates.js';
 
 const env = process.env;
@@ -35,7 +36,16 @@ export const config = {
   prefix: env.COMMAND_PREFIX ?? '!',
   adminUserIds: (env.ADMIN_USER_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
   nytUrl: trim(env.NYT_URL ?? 'https://www.nytimes.com/svc/wordle/v2'),
-  allowedWordsPath: env.ALLOWED_WORDS_PATH ?? './data/allowed.txt',
+  /** Bundled assets live in ./assets (read-only); ./data is only for the live database and backups. */
+  allowedWordsPath: env.ALLOWED_WORDS_PATH ?? './assets/allowed.txt',
+  fontPath: env.FONT_PATH ?? './assets/fonts/Inter.ttf',
+  /** Fetch this many upcoming days' puzzles ahead of time, to ride out short NYT outages and make midnight instant. 0 = off. */
+  prefetchDays: Number(env.PREFETCH_DAYS ?? 2),
+  /** Daily database backups (SQLite VACUUM INTO): where to put them and how many to keep. BACKUP_KEEP=0 turns them off. */
+  backupDir: env.BACKUP_DIR ?? './data/backups',
+  backupKeep: Number(env.BACKUP_KEEP ?? 14),
+  /** In-memory request limits on the web API. RATE_LIMIT=off disables them. */
+  rateLimit: !['off', 'false', '0', 'no'].includes((env.RATE_LIMIT ?? '').toLowerCase()),
   /** Once a day, ask GitHub whether a newer release exists (log + `!wordle status` only). UPDATE_CHECK=off disables it. */
   updateCheck: !['off', 'false', '0', 'no'].includes((env.UPDATE_CHECK ?? '').toLowerCase()),
   /** GitHub "owner/name" to check. Defaults to the repository in package.json; forks can point at their own. */
@@ -44,6 +54,10 @@ export const config = {
   devLogin: env.DEV_LOGIN === '1',
 };
 export type Config = typeof config;
+
+export function isLoopbackHost(host: string): boolean {
+  return host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]' || host.startsWith('127.');
+}
 
 export function isLocalUrl(url: string): boolean {
   try {
@@ -64,8 +78,21 @@ export function validateConfig(c: Config = config, rawEnv: NodeJS.ProcessEnv = e
   if (!isValidHM(c.defaultPostTime)) problems.push(`DEFAULT_POST_TIME "${c.defaultPostTime}" must be 24-hour HH:MM with a leading zero (e.g. 08:30)`);
   if (!Number.isInteger(c.port) || c.port < 1 || c.port > 65535) problems.push(`PORT "${rawEnv.PORT}" is not a valid port number`);
   if (c.updateRepo && !/^[\w.-]+\/[\w.-]+$/.test(c.updateRepo)) problems.push(`UPDATE_CHECK_REPO "${c.updateRepo}" must look like owner/name`);
+  if (!Number.isInteger(c.prefetchDays) || c.prefetchDays < 0 || c.prefetchDays > 7) problems.push(`PREFETCH_DAYS "${rawEnv.PREFETCH_DAYS}" must be a whole number from 0 to 7`);
+  if (!Number.isInteger(c.backupKeep) || c.backupKeep < 0 || c.backupKeep > 365) problems.push(`BACKUP_KEEP "${rawEnv.BACKUP_KEEP}" must be a whole number from 0 (off) to 365`);
+  if (!existsSync(c.allowedWordsPath)) problems.push(`The valid-guess list was not found at ${c.allowedWordsPath}. (Since v1.2.0 it lives in ./assets/allowed.txt. If your .env sets ALLOWED_WORDS_PATH to ./data/allowed.txt, remove or update it.)`);
+  if (c.devLogin && !isLoopbackHost(c.host)) {
+    problems.push(`DEV_LOGIN=1 would expose /dev-login to your network because HOST is ${c.host}. Set HOST=127.0.0.1 as well, or remove DEV_LOGIN`);
+  }
   if (c.devLogin && !isLocalUrl(c.publicUrl)) {
     problems.push('DEV_LOGIN=1 lets anyone sign in as anyone, so it only works when PUBLIC_URL is localhost. Remove it from .env');
   }
   return problems;
+}
+
+/** Things worth telling the operator about that should not stop the app from starting. */
+export function configWarnings(c: Config = config): string[] {
+  const w: string[] = [];
+  if (!existsSync(c.fontPath)) w.push(`Font not found at ${c.fontPath}: leaderboard images will have no text. (Since v1.2.0 it lives in ./assets/fonts. If .env sets FONT_PATH to ./data/fonts/..., update it.)`);
+  return w;
 }

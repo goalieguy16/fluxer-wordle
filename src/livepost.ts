@@ -13,8 +13,8 @@ const PRAISE = ['Genius', 'Magnificent', 'Impressive', 'Splendid', 'Great', 'Phe
  * Never contains letters from guesses or the answer: only the score and a mention. Deliberately no markdown (bold):
  * Fluxer keeps markdown in push previews, so it would show as literal asterisks on a lock screen.
  */
-export function finishText(userId: string, puzzleNo: number, status: Status, count: number): string {
-  const label = scoreLabel(status, count);
+export function finishText(userId: string, puzzleNo: number, status: Status, count: number, hard = false): string {
+  const label = scoreLabel(status, count) + (hard ? ' on Hard Mode' : '');
   return status === 'won'
     ? `🎉 <@${userId}> solved Wordle No. ${puzzleNo} in ${label}: ${PRAISE[Math.min(Math.max(count, 1), 6) - 1]}!`
     : `<@${userId}> finished Wordle No. ${puzzleNo} with ${label}. Better luck tomorrow!`;
@@ -25,6 +25,7 @@ export function finishText(userId: string, puzzleNo: number, status: Status, cou
  * switched on and that the player belongs to. Returns how many messages went out.
  */
 export async function postFinish(ctx: Ctx, store: Store, ev: FinishEvent): Promise<number> {
+  if (store.isOptedOut(ev.userId)) return 0; // opted-out players never get a result card
   const targets = store.listConfiguredGuilds().filter((g) => g.live_posts);
   const puzzle = store.getPuzzle(ev.date);
   if (!targets.length || !puzzle) return 0;
@@ -42,7 +43,7 @@ export async function postFinish(ctx: Ctx, store: Store, ev: FinishEvent): Promi
   try { png = await renderLeaderboard({ puzzleNo: puzzle.puzzle_no, players: [{ avatar, initial: user?.global_name ?? user?.username ?? '?', rows }] }); }
   catch (e) { console.error('[livepost] image render failed:', e); }
 
-  const content = finishText(ev.userId, puzzle.puzzle_no, ev.status, ev.guesses.length);
+  const content = finishText(ev.userId, puzzle.puzzle_no, ev.status, ev.guesses.length, ev.hard === true);
   const files = png ? [{ name: `wordle-${puzzle.puzzle_no}-result.png`, data: png, contentType: 'image/png' }] : undefined;
   const text = `${content}\n${emojiGrid(rows)}`;
 

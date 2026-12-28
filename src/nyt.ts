@@ -8,7 +8,8 @@ export class NytClient {
   private lastFailure = new Map<string, number>();
   constructor(private store: Store, private baseUrl: string, private fetchImpl: typeof fetch = fetch) {}
 
-  async getPuzzle(date: string): Promise<PuzzleRow | null> {
+  /** `quiet` is for looking ahead at days that may not be published yet: a miss is normal there and is not logged. */
+  async getPuzzle(date: string, opts: { quiet?: boolean } = {}): Promise<PuzzleRow | null> {
     const cached = this.store.getPuzzle(date);
     if (cached) return cached;
     const failedAt = this.lastFailure.get(date);
@@ -28,8 +29,20 @@ export class NytClient {
       return this.store.getPuzzle(date)!;
     } catch (e) {
       this.lastFailure.set(date, Date.now());
-      console.error(`[nyt] could not fetch puzzle for ${date}:`, (e as Error).message);
+      if (!opts.quiet) console.error(`[nyt] could not fetch puzzle for ${date}:`, (e as Error).message);
       return null;
     }
+  }
+
+  /** Fetches today's puzzle (loudly) and the next `days` puzzles (quietly, best effort). Returns how many were newly stored. */
+  async prefetch(today: string, days: number, addDays: (d: string, n: number) => string): Promise<number> {
+    let stored = 0;
+    if (!this.store.getPuzzle(today) && await this.getPuzzle(today)) stored++;
+    for (let i = 1; i <= days; i++) {
+      const d = addDays(today, i);
+      if (this.store.getPuzzle(d)) continue;
+      if (await this.getPuzzle(d, { quiet: true })) stored++;
+    }
+    return stored;
   }
 }

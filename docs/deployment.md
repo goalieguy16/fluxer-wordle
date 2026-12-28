@@ -4,7 +4,7 @@ A production setup on Ubuntu with systemd and a reverse proxy. Adjust paths and 
 
 ## 1. Install Node.js
 
-Node **22.13+** is required. Check with `node -v`. systemd needs a system-wide Node (for example `/usr/bin/node` from
+Node **22.13+** is required (older versions stop at startup with a clear message). Check with `node -v`. systemd needs a system-wide Node (for example `/usr/bin/node` from
 NodeSource or your distribution), not one installed under a user's home directory. `command -v node` tells you the path.
 
 ## 2. Install the app
@@ -63,8 +63,27 @@ redirect URI on the Fluxer application. They must match exactly.
 
 ## Backups
 
-All state is in the SQLite file (`data/wordle.db`, plus `-wal`/`-shm` while running). Back up the `data/` directory,
-or use `sqlite3 data/wordle.db ".backup backup.db"` for a consistent copy.
+All state is in one SQLite file, `data/wordle.db`. **The app backs it up for you**: once a day it writes a consistent copy
+to `data/backups/wordle-YYYY-MM-DD.db` and keeps the newest 14 (`BACKUP_DIR`, `BACKUP_KEEP`; `BACKUP_KEEP=0` turns it off).
+It also copies the database aside (`wordle.db.pre-migration-vN`) just before upgrading it to a newer layout.
+
+These backups sit on the same disk as the live database, so they protect against mistakes and bad upgrades, not against
+losing the machine. Copy them elsewhere too, for example from another computer:
+
+```bash
+rsync -a user@your-server:/opt/fluxer-wordle/data/backups/ ~/wordle-backups/
+```
+
+**Restoring** (the service must be stopped so nothing writes while you swap the file):
+
+```bash
+sudo systemctl stop fluxer-wordle
+cd /opt/fluxer-wordle/data
+sudo -u wordle cp wordle.db wordle.db.broken          # keep what you had, just in case
+sudo rm -f wordle.db-wal wordle.db-shm
+sudo -u wordle cp backups/wordle-2026-12-25.db wordle.db
+sudo systemctl start fluxer-wordle
+```
 
 ## Updating
 
@@ -87,3 +106,10 @@ setting to fix (`journalctl -u fluxer-wordle -n 20`).
 
 Regenerate the bot token or client secret in the Fluxer application settings, update `.env`, and restart the service.
 Never commit `.env`.
+
+## Upgrading to 1.2.0 from 1.1.x
+
+Nothing to change in `.env` unless it overrides these paths: the bundled word list and font moved from `data/` to
+`assets/`, so `data/` now only holds your database and backups. If `.env` sets `ALLOWED_WORDS_PATH` or `FONT_PATH`
+to `./data/...`, point them at `./assets/...` (or delete those lines). The app tells you at startup if a path is wrong.
+The database upgrades itself on first start (a copy is saved next to it first).

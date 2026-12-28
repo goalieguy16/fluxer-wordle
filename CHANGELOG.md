@@ -5,6 +5,32 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
+### Added
+- **Hard Mode is now held by the server.** It is chosen with a game's first guess and stored with the game, so it can't be
+  bypassed from another tab or a crafted request. It can be switched off mid-game (the game then no longer counts as hard
+  mode) but never on. A game that stays in Hard Mode is marked `*` in the shared result (`Wordle 2,014 4/6*`), in result
+  cards ("on Hard Mode") and in the daily recap. The page shows the server's mode on reload or on another device.
+- **Daily database backups** to `data/backups` (`BACKUP_DIR`, `BACKUP_KEEP`, default 14), plus an automatic copy of the
+  database before it is upgraded to a newer layout. Restore steps are in the deployment guide.
+- **Player opt-out**: `!wordle optout` / `!wordle optin`. Opted-out players get no result cards, are left out of the
+  daily recap and group streak, and cannot be looked up by others. They can still play.
+- **Puzzle prefetch** (`PREFETCH_DAYS`, default 2): upcoming puzzles are fetched ahead of time, so short NYT outages
+  don't stop play and midnight no longer waits on a live request.
+- **Rate limiting** on the web API, generous enough that real players never see it (`RATE_LIMIT=off` disables it).
+- `npm run delete-user -- <id> [--yes]`: shows, then removes, everything stored about one player.
+- A clear startup message on unsupported Node versions (needs 22.13+), and CI now also tests the oldest supported Node.
+- Tests for daylight-saving transitions in the scheduler; type-checking now covers tests and scripts.
+
+### Changed
+- The bundled word list and font moved from `data/` to `assets/`, so `data/` holds only the live database and backups.
+  If `.env` sets `ALLOWED_WORDS_PATH` or `FONT_PATH` to `./data/...`, update or remove them (startup says so).
+- `!wordle stats @user` only works for members of the community, and never for players who opted out.
+- The leaderboard membership cache lasts one day instead of seven.
+- `DEV_LOGIN=1` now also requires `HOST` to be a loopback address.
+- `FONT_PATH` and the new settings are validated at startup; README source map, `.env.example` and screenshot refreshed.
+
 ## [1.1.0] - 2026-12-24
 
 ### Added
@@ -68,6 +94,7 @@ All notable changes to this project are documented here. The format follows
 ### Security
 - Uses `@fastify/static` 11 (fixes known advisories in earlier versions); `npm audit` reports no vulnerabilities.
 
-[Unreleased]: https://github.com/goalieguy16/fluxer-wordle/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/goalieguy16/fluxer-wordle/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/goalieguy16/fluxer-wordle/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/goalieguy16/fluxer-wordle/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/goalieguy16/fluxer-wordle/releases/tag/v1.0.0

@@ -4,8 +4,8 @@
 
 | Item | Location | License |
 |---|---|---|
-| English word list, filtered to five-letter words (valid-guess list) | `data/allowed.txt` | Unlicense / public domain. Source: [dwyl/english-words](https://github.com/dwyl/english-words) |
-| Inter typeface (leaderboard images) | `data/fonts/Inter.ttf` | SIL Open Font License 1.1, see `data/fonts/OFL.txt`. Source: [rsms/inter](https://github.com/rsms/inter) |
+| English word list, filtered to five-letter words (valid-guess list) | `assets/allowed.txt` | Unlicense / public domain. Source: [dwyl/english-words](https://github.com/dwyl/english-words) |
+| Inter typeface (leaderboard images) | `assets/fonts/Inter.ttf` | SIL Open Font License 1.1, see `assets/fonts/OFL.txt`. Source: [rsms/inter](https://github.com/rsms/inter) |
 
 ## npm dependencies
 

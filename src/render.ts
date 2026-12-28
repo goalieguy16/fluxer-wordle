@@ -1,5 +1,6 @@
 import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
 import type { Mark } from './game.js';
+import { config } from './config.js';
 
 export interface PlayerCard { avatar: Buffer | null; initial: string; rows: Mark[][] }
 
@@ -8,7 +9,7 @@ let fontLoaded = false;
 function ensureFont() {
   if (fontLoaded) return;
   fontLoaded = true;
-  const p = process.env.FONT_PATH ?? './data/fonts/Inter.ttf';
+  const p = config.fontPath;
   try { GlobalFonts.registerFromPath(p, FONT); } catch { console.warn(`[render] could not load font at ${p}; text may not render`); }
 }
 

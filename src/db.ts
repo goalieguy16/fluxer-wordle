@@ -1,10 +1,12 @@
 import { DatabaseSync } from 'node:sqlite';
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { HistoryRow } from './stats.js';
 
-export interface UserRow { id: string; username: string; global_name: string | null; avatar: string | null; updated_at: number }
+export interface UserRow { id: string; username: string; global_name: string | null; avatar: string | null; updated_at: number; opted_out: number }
 export interface PuzzleRow { date: string; puzzle_no: number; solution: string; fetched_at: number }
-export interface GameRow { user_id: string; puzzle_date: string; guesses: string[]; status: 'playing' | 'won' | 'lost'; started_at: number; finished_at: number | null }
+export interface GameRow { user_id: string; puzzle_date: string; guesses: string[]; status: 'playing' | 'won' | 'lost'; started_at: number; finished_at: number | null; hard_mode: number }
 export type MentionMode = 'quiet' | 'ping';
 export interface GuildRow { id: string; channel_id: string | null; timezone: string; post_time: string; live_posts: number; mention_mode: MentionMode }
 
@@ -22,11 +24,22 @@ CREATE TABLE guild_players(guild_id TEXT NOT NULL, user_id TEXT NOT NULL, is_mem
 CREATE TABLE posts(guild_id TEXT NOT NULL, puzzle_date TEXT NOT NULL, message_id TEXT, posted_at INTEGER NOT NULL, PRIMARY KEY(guild_id, puzzle_date));
 `;
 
+const SCHEMA_VERSION = 4;
+
 export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 export class Store {
   readonly db: DatabaseSync;
   constructor(path: string) {
+    if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+    // Before upgrading an existing database to a newer layout, keep a copy of it exactly as it was.
+    const existing = path !== ':memory:' && existsSync(path) ? path : null;
+    if (existing) {
+      const probe = new DatabaseSync(existing, { readOnly: true });
+      const before = (probe.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+      probe.close();
+      if (before >= 1 && before < SCHEMA_VERSION) copyFileSync(existing, `${existing}.pre-migration-v${before}`);
+    }
     this.db = new DatabaseSync(path);
     this.db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
     const v = (this.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
@@ -39,8 +52,16 @@ export class Store {
       this.db.exec("ALTER TABLE guilds ADD COLUMN mention_mode TEXT NOT NULL DEFAULT 'quiet'");
       this.db.exec('PRAGMA user_version = 3');
     }
+    if (v < 4) { // v4: hard mode is remembered per game by the server; players can opt out of being shown in chat
+      this.db.exec('ALTER TABLE games ADD COLUMN hard_mode INTEGER NOT NULL DEFAULT 0');
+      this.db.exec('ALTER TABLE users ADD COLUMN opted_out INTEGER NOT NULL DEFAULT 0');
+      this.db.exec('PRAGMA user_version = 4');
+    }
   }
   close() { this.db.close(); }
+
+  /** Writes a consistent copy of the whole database to `file` (which must not exist yet). */
+  backupTo(file: string) { this.db.prepare('VACUUM INTO ?').run(file); }
 
   // ---- users & sessions
   upsertUser(u: { id: string; username: string; global_name?: string | null; avatar?: string | null }) {
@@ -50,6 +71,30 @@ export class Store {
   }
   getUser(id: string): UserRow | undefined {
     return this.db.prepare('SELECT * FROM users WHERE id=?').get(id) as UserRow | undefined;
+  }
+  /** Players who opt out are never shown by the bot (result cards, recaps, other people's `!wordle stats`). */
+  setOptOut(u: { id: string; username: string; global_name?: string | null; avatar?: string | null }, optedOut: boolean) {
+    this.upsertUser(u);
+    this.db.prepare('UPDATE users SET opted_out=? WHERE id=?').run(optedOut ? 1 : 0, u.id);
+  }
+  isOptedOut(userId: string): boolean {
+    return !!(this.db.prepare('SELECT opted_out FROM users WHERE id=?').get(userId) as { opted_out: number } | undefined)?.opted_out;
+  }
+  /** How many rows exist about a player, per table (used for the dry run of the delete command). */
+  userFootprint(userId: string): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const [table, col] of [['users', 'id'], ['games', 'user_id'], ['sessions', 'user_id'], ['guild_players', 'user_id']] as const) {
+      out[table] = Number((this.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${col}=?`).get(userId) as { n: number }).n);
+    }
+    return out;
+  }
+  /** Removes everything stored about a player. Returns how many rows went from each table. */
+  deleteUser(userId: string): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const [table, col] of [['sessions', 'user_id'], ['games', 'user_id'], ['guild_players', 'user_id'], ['users', 'id']] as const) {
+      out[table] = Number(this.db.prepare(`DELETE FROM ${table} WHERE ${col}=?`).run(userId).changes);
+    }
+    return out;
   }
   createSession(token: string, userId: string, ttlMs: number) {
     this.db.prepare('INSERT INTO sessions(id_hash,user_id,expires_at) VALUES(?,?,?)').run(sha256(token), userId, Date.now() + ttlMs);
@@ -79,9 +124,9 @@ export class Store {
     this.db.prepare('INSERT OR IGNORE INTO games(user_id,puzzle_date,started_at) VALUES(?,?,?)').run(userId, date, Date.now());
     return this.getGame(userId, date)!;
   }
-  saveGame(userId: string, date: string, guesses: string[], status: GameRow['status']) {
-    this.db.prepare('UPDATE games SET guesses=?, status=?, finished_at=? WHERE user_id=? AND puzzle_date=?')
-      .run(JSON.stringify(guesses), status, status === 'playing' ? null : Date.now(), userId, date);
+  saveGame(userId: string, date: string, guesses: string[], status: GameRow['status'], hardMode = false) {
+    this.db.prepare('UPDATE games SET guesses=?, status=?, finished_at=?, hard_mode=? WHERE user_id=? AND puzzle_date=?')
+      .run(JSON.stringify(guesses), status, status === 'playing' ? null : Date.now(), hardMode ? 1 : 0, userId, date);
   }
   finishedGames(date: string): GameRow[] {
     return (this.db.prepare(`SELECT * FROM games WHERE puzzle_date=? AND status!='playing' ORDER BY finished_at`).all(date) as any[]).map((r) => this.toGame(r));
@@ -115,6 +160,7 @@ export class Store {
   groupActiveDates(guildId: string): string[] {
     return (this.db.prepare(`SELECT DISTINCT g.puzzle_date AS d FROM games g
       JOIN guild_players p ON p.user_id=g.user_id AND p.guild_id=? AND p.is_member=1
+      JOIN users u ON u.id=g.user_id AND u.opted_out=0
       WHERE g.status!='playing' ORDER BY d DESC`).all(guildId) as any[]).map((r) => r.d);
   }
 

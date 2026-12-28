@@ -7,6 +7,7 @@ import type { Config } from '../config.js';
 import type { Store, UserRow } from '../db.js';
 import type { Discovery } from '../fluxer.js';
 import { GameError, type GameService } from '../service.js';
+import { RateLimiter } from '../ratelimit.js';
 
 const SESSION_COOKIE = 'wsid';
 const SESSION_TTL = 30 * 86_400_000;
@@ -40,6 +41,29 @@ export async function buildServer(cfg: Config, store: Store, disc: Discovery | n
     reply.header('Content-Security-Policy', CSP);
     reply.header('X-Frame-Options', 'DENY');
     if (req.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
+  });
+
+  // Request limits. They are far above anything a real player does (a game is at most six guesses a day) and exist only to
+  // stop a runaway script. Signed-in players are limited per account, everyone else per address.
+  const limiters = cfg.rateLimit ? {
+    guess: new RateLimiter(60, 60_000), api: new RateLimiter(120, 60_000),
+    anon: new RateLimiter(60, 60_000), auth: new RateLimiter(60, 60_000),
+  } : null;
+  app.addHook('onRequest', async (req, reply) => {
+    if (!limiters) return;
+    const url = req.url.split('?')[0]!;
+    const isApi = url.startsWith('/api/');
+    let wait = 0;
+    if (url === '/login' || url === '/auth/callback') wait = limiters.auth.take(`ip:${req.ip}`);
+    else if (isApi) {
+      const u = userFrom(req);
+      wait = !u ? limiters.anon.take(`ip:${req.ip}`) : (url === '/api/guess' ? limiters.guess : limiters.api).take(`u:${u.id}`);
+    }
+    if (wait > 0) {
+      reply.header('Retry-After', String(wait));
+      return reply.code(429).type(isApi ? 'application/json' : 'text/html')
+        .send(isApi ? { error: 'rate_limited' } : page('Slow down', 'Too many requests. Please wait a moment and try again.'));
+    }
   });
 
   app.get('/healthz', async () => ({ ok: true }));

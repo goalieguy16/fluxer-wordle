@@ -27,7 +27,10 @@ instance needs its own application and bot token, and one running copy of this a
 - **Streaks and stats**: per-player streaks, win rate and guess distribution, plus a group streak.
 - **Multi-community**: each community has its own results channel, post time, timezone and leaderboard. A player's game history is shared by all communities served by the same bot (see [Data and privacy](docs/privacy.md)).
 - **Small footprint**: one Node.js process, one SQLite file, no Docker required.
-- **Hard mode**: an optional toggle that requires later guesses to use every revealed hint.
+- **Hard Mode**: an optional toggle that requires later guesses to use every revealed hint. The server holds the mode for
+  each game, so it can't be dodged, and a game that stays in Hard Mode is marked `*` in the shared result.
+- **Privacy and operations**: players can opt out of being shown (`!wordle optout`), the app backs up its database daily,
+  limits request rates, prefetches upcoming puzzles, and tells you when a newer release exists.
 
 ## Requirements
 
@@ -79,6 +82,7 @@ Fluxer (as of `2026.1202`) does not offer slash commands to bots, so commands ar
 | `!wordle` / `!wordle play` | everyone | Link to today's puzzle |
 | `!wordle stats [@user]` | everyone | Streaks, win rate, guess distribution |
 | `!wordle post [yesterday\|today]` | everyone | Post the leaderboard now (60 s cooldown per community) |
+| `!wordle optout` / `!wordle optin` | everyone | Hide yourself from result posts and other people's stats lookups (you can still play) |
 | `!wordle help` | everyone | Command list |
 | `!wordle setup [#channel]` | admins | Set the results channel (default: current channel) |
 | `!wordle time HH:MM` | admins | Daily post time, 24 h |
@@ -107,9 +111,13 @@ All settings are environment variables (see [`.env.example`](.env.example)).
 | `COMMAND_PREFIX` | no | `!` | Bot command prefix |
 | `ADMIN_USER_IDS` | no | | Comma-separated extra admin user IDs |
 | `DB_PATH` | no | `./data/wordle.db` | SQLite file |
-| `ALLOWED_WORDS_PATH` | no | `./data/allowed.txt` | Valid-guess list, one word per line |
+| `ALLOWED_WORDS_PATH` | no | `./assets/allowed.txt` | Valid-guess list, one word per line |
 | `NYT_URL` | no | NYT daily endpoint | Override the answer source |
-| `FONT_PATH` | no | `./data/fonts/Inter.ttf` | Font used for leaderboard images |
+| `FONT_PATH` | no | `./assets/fonts/Inter.ttf` | Font used for leaderboard images |
+| `PREFETCH_DAYS` | no | `2` | Fetch this many upcoming puzzles ahead of time (0 = off). Rides out short NYT outages and makes midnight instant. Stored answers are in the database, so operators could look ahead; set 0 if you'd rather not |
+| `BACKUP_DIR` | no | `./data/backups` | Where daily database backups go |
+| `BACKUP_KEEP` | no | `14` | How many daily backups to keep (0 = no backups) |
+| `RATE_LIMIT` | no | on | Request limits on the web API (very generous). `off` disables them |
 | `UPDATE_CHECK` | no | on | Once a day, check GitHub for a newer release (shown in the log and `!wordle status`). `off` disables it |
 | `UPDATE_CHECK_REPO` | no | repository in `package.json` | GitHub `owner/name` to check, for forks |
 | `DEV_LOGIN` | no | off | Enables `/dev-login`. Refused at startup unless `PUBLIC_URL` is localhost |
@@ -123,23 +131,32 @@ app with a clear message instead of failing quietly later.
 - **Game state lives on the server.** Guesses are validated and scored server-side, and the answer is never sent to the
   browser until the game is over.
 - **One puzzle day for everyone**, defined by `PUZZLE_TIMEZONE`, so every leaderboard lines up.
+- **Hard Mode** is held by the server. It is chosen with a game's first guess, can be switched off but never on
+  mid-game, and a game that stays in hard mode to the end is marked `*` in the shared result (as on the NYT site).
 - **Membership**: a player appears in a community's leaderboard only if the bot can confirm they are a member of it.
+- **Backups**: once a day the app writes a consistent copy of the database to `data/backups` and keeps the last 14
+  (see [docs/deployment.md](docs/deployment.md#backups) to restore, or to copy them off the machine).
 - **Avatars**: animated avatars are fetched as an animated rendition (first frame is drawn); a built-in check discards
   scrambled stills and falls back to initials.
 
 ```
 src/
-  index.ts        startup and wiring          bot.ts         prefix commands
-  config.ts       environment settings        leaderboard.ts daily results post
-  db.ts           SQLite schema + queries     livepost.ts    per-player result cards
-  game.ts         scoring rules (pure)        scheduler.ts   daily post timer
-  stats.ts        streak/stat maths (pure)    render.ts      leaderboard image
-  service.ts      game flow                   avatar.ts      avatar fetching + sanity check
-  nyt.ts          daily answer client         fluxer.ts      instance discovery, gateway client
+  index.ts        entry point: checks Node version     app.ts         startup and wiring
+  config.ts       environment settings, validation     bot.ts         prefix commands
+  db.ts           SQLite schema, migrations, queries   leaderboard.ts daily results post
+  game.ts         scoring + hard mode rules (pure)     livepost.ts    per-player result cards
+  stats.ts        streak/stat maths (pure)             scheduler.ts   daily post timer
+  dates.ts        timezone and puzzle-day maths        render.ts      leaderboard image
+  service.ts      game flow                            avatar.ts      avatar fetching + sanity check
+  nyt.ts          daily answer client + prefetch       fluxer.ts      instance discovery, gateway client
+  backup.ts       daily database backups               mentions.ts    mention rules (ping / quiet)
+  ratelimit.ts    request limiter                      cooldown.ts    command cooldowns
+  update.ts       "newer release?" check               version.ts     version parsing and comparison
   web/server.ts   HTTP, OAuth, JSON API
 public/           the web app (plain HTML/CSS/JS, no build step)
-data/             allowed-guess list and font
-scripts/          preview image, avatar diagnostics, local dev server
+assets/           bundled guess list and font (read-only)
+data/             the live database and its backups (created at runtime, never committed)
+scripts/          preview image, avatar diagnostics, delete-user, local dev server
 test/             node:test suites
 ```
 
@@ -152,6 +169,7 @@ npm run typecheck
 npm run dev-server      # play the web app locally with a stubbed answer, no Fluxer or NYT needed
 npm run preview         # renders a sample leaderboard to preview.png
 npm run avatar-diag     # compares avatar renditions on your instance (needs .env and a populated database)
+npm run delete-user -- <id>   # show (then with --yes remove) everything stored about one player
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Having trouble? Try [docs/troubleshooting.md](docs/troubleshooting.md).

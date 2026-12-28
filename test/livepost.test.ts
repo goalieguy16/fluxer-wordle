@@ -29,7 +29,7 @@ test('onFinish fires exactly once, only when the game ends', async () => {
   assert.equal(events.length, 0);
   await svc.guess(user, 'about');
   assert.equal(events.length, 1);
-  assert.deepEqual({ ...events[0], date: 'x' }, { userId: '42', date: 'x', status: 'won', guesses: ['crane', 'slate', 'about'] });
+  assert.deepEqual({ ...events[0], date: 'x' }, { userId: '42', date: 'x', status: 'won', guesses: ['crane', 'slate', 'about'], hard: false });
   await assert.rejects(() => svc.guess(user, 'sound')); // game over: no second event
   assert.equal(events.length, 1);
 });
@@ -96,7 +96,9 @@ test('finishText wording', () => {
 test('DB migration: an existing v1 database gains live_posts (default on) without losing data', () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'wordle-')), 'old.db');
   const old = new DatabaseSync(file);
-  old.exec(`CREATE TABLE guilds(id TEXT PRIMARY KEY, channel_id TEXT, timezone TEXT NOT NULL, post_time TEXT NOT NULL, updated_at INTEGER NOT NULL);
+  old.exec(`CREATE TABLE users(id TEXT PRIMARY KEY, username TEXT NOT NULL, global_name TEXT, avatar TEXT, updated_at INTEGER NOT NULL);
+    CREATE TABLE games(user_id TEXT NOT NULL, puzzle_date TEXT NOT NULL, guesses TEXT NOT NULL DEFAULT '[]', status TEXT NOT NULL DEFAULT 'playing', started_at INTEGER NOT NULL, finished_at INTEGER, PRIMARY KEY(user_id, puzzle_date));
+    CREATE TABLE guilds(id TEXT PRIMARY KEY, channel_id TEXT, timezone TEXT NOT NULL, post_time TEXT NOT NULL, updated_at INTEGER NOT NULL);
     INSERT INTO guilds VALUES('G1','chan1','America/New_York','08:30',1); PRAGMA user_version = 1;`);
   old.close();
   const s = new Store(file);

@@ -8,7 +8,7 @@ import { config } from '../src/config.js';
 import { discover } from '../src/fluxer.js';
 import { VARIANTS, variantUrl, checkSanity } from '../src/avatar.js';
 
-try { GlobalFonts.registerFromPath(process.env.FONT_PATH ?? './data/fonts/Inter.ttf', 'WordleSans'); } catch {}
+try { GlobalFonts.registerFromPath(config.fontPath, 'WordleSans'); } catch {}
 const store = new Store(config.dbPath);
 const disc = await discover(config.instanceUrl);
 const users = store.db.prepare('SELECT id, username, global_name, avatar FROM users WHERE avatar IS NOT NULL').all() as any[];
