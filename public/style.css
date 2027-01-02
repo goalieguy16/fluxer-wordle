@@ -92,6 +92,15 @@ main { flex: 1; display: flex; flex-direction: column; align-items: center; min-
 /* Short screens (phones with browser toolbars showing): shrink keys and header so the board keeps room. */
 @media (max-height: 720px) { .key { height: 50px; } .krow { margin-bottom: 7px; } }
 @media (max-height: 600px) { .key { height: 44px; } header { height: 54px; } header h1 { font-size: 28px; } .meta { padding-top: 4px; } }
+/* Very narrow phones (320px wide): smaller title and tighter icons, so the title can't touch the stats icon. */
+@media (max-width: 359px) { header { padding: 0 8px; } header h1 { font-size: 24px; } .side { gap: 2px; min-width: 100px; } }
+/* Phone held sideways: too short to stack the board above the keyboard, so put them side by side (and clear of the notch). */
+@media (orientation: landscape) and (max-height: 480px) {
+  header { height: 44px; padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+  main { flex-direction: row; justify-content: center; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  #board-wrap { flex: 0 1 300px; width: auto; align-self: stretch; }
+  #keyboard { flex: 0 1 500px; width: auto; min-width: 0; }
+}
 /* OS "Reduce Motion": drop the bouncy extras but keep the tile flip, which is the game's core feedback. */
 @media (prefers-reduced-motion: reduce) { .tile.pop, .tile.bounce, .row.shake { animation: none; } }
 /* In-app toggle (header button) turns every animation off. */
