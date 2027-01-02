@@ -5,6 +5,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-30
+
+### Security
+- Updated locked dependency versions to patched releases, fixing 7 advisories:
+  - `ws` 8.23.1 to 8.23.4: four denial-of-service advisories (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr,
+    GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525). `ws` is what the bot uses to connect to the Fluxer gateway.
+  - `minimatch` 11.0.13 to 11.0.33: GHSA-p9q2-3w37-w9wr and GHSA-x3pc-7mcg-p4r2, plus GHSA-69rp-mmxg-f33g in its helper
+    `@isaacs/nonrecursive-glob-match`.
+- Two `glob` advisories (GHSA-ph72-6qx5-m2gq moderate, GHSA-w4g8-mp59-hhc3 low) are still reported, through
+  `@fastify/static`, whose newest release uses glob 14 (the fixes are in glob 15). `glob` is only called when that plugin
+  runs with `wildcard: false`; this app uses the default, so the affected code is never run.
+
+### Changed
+- `@discordjs/core` 2.7.0 to 2.8.0 (and `discord-api-types` 0.38.62 to 0.38.65).
+
 ## [1.2.0] - 2026-12-26
 
 ### Added
@@ -94,7 +109,8 @@ All notable changes to this project are documented here. The format follows
 ### Security
 - Uses `@fastify/static` 11 (fixes known advisories in earlier versions); `npm audit` reports no vulnerabilities.
 
-[Unreleased]: https://github.com/goalieguy16/fluxer-wordle/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/goalieguy16/fluxer-wordle/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/goalieguy16/fluxer-wordle/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/goalieguy16/fluxer-wordle/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/goalieguy16/fluxer-wordle/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/goalieguy16/fluxer-wordle/releases/tag/v1.0.0

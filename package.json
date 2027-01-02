@@ -1,6 +1,6 @@
 {
   "name": "fluxer-wordle",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Daily Wordle for self-hosted Fluxer communities: web app, bot commands, and a daily spoiler-free leaderboard.",
   "license": "MIT",
   "repository": {
