@@ -36,7 +36,7 @@
     "delete-user": "node --env-file=.env --disable-warning=ExperimentalWarning --import tsx scripts/delete-user.mts"
   },
   "dependencies": {
-    "@discordjs/core": "^2.0.0",
+    "@discordjs/core": "^2.8.0",
     "@discordjs/rest": "^2.4.0",
     "@discordjs/ws": "^2.0.0",
     "@fastify/cookie": "^11.1.6",
