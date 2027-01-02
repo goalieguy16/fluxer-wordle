@@ -35,8 +35,3 @@ export function createFluxer(cfg: Config, disc: Discovery) {
   gateway.on('error' as any, (e: any) => console.error('[gateway] error:', e?.message ?? e));
   return { rest, gateway, client, api: client.api, GatewayDispatchEvents };
 }
-
-export function avatarUrl(disc: Discovery, user: { id: string; avatar: string | null }): string | null {
-  if (!user.avatar) return null;
-  return `${disc.media}/avatars/${user.id}/${user.avatar}.png?size=128`;
-}

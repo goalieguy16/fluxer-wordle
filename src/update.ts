@@ -13,24 +13,42 @@ export interface UpdateOptions {
   repo: string | null;           // "owner/name" on GitHub
   enabled: boolean;
   fetchImpl?: typeof fetch;
+  now?: () => number;            // clock, replaceable in tests
 }
 
-const HOUR = 3_600_000, DAY = 24 * HOUR;
+const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
+/** `!wordle status` reuses a result younger than this, so repeated commands can't use up GitHub's hourly request limit. */
+const FRESH = 5 * MINUTE;
 
 /**
  * Minimal "is there a newer release?" check. Once a day it asks GitHub for the repository's latest published release and
- * compares it with the running version. It only reads public information, sends no identifying data and never installs
- * anything. The result shows up in the log and in `!wordle status`.
+ * compares it with the running version; `!wordle status` asks again if the last result is over five minutes old. It only
+ * reads public information, sends no identifying data and never installs anything. The result shows up in the log and in
+ * `!wordle status`.
  */
 export class UpdateChecker {
   state: UpdateState;
   private announced = '';
   private transientFailure = false; // true after an error that is worth retrying soon (offline, rate limit)
+  private checkedAt = -Infinity;    // when the last check finished, successful or not
+  private inFlight: Promise<UpdateState> | null = null;
   constructor(private o: UpdateOptions) {
     this.state = !o.enabled ? { kind: 'off' } : !o.repo ? { kind: 'unknown', reason: 'no repository configured' } : { kind: 'pending' };
   }
 
-  async check(): Promise<UpdateState> {
+  private now(): number { return (this.o.now ?? Date.now)(); }
+
+  /** Ask GitHub now. Calls that overlap share one request. */
+  check(): Promise<UpdateState> {
+    return (this.inFlight ??= this.ask().finally(() => { this.checkedAt = this.now(); this.inFlight = null; }));
+  }
+
+  /** For `!wordle status`: check again unless the last result is only a few minutes old. */
+  async refresh(): Promise<UpdateState> {
+    return this.now() - this.checkedAt < FRESH ? this.state : this.check();
+  }
+
+  private async ask(): Promise<UpdateState> {
     if (!this.o.enabled || !this.o.repo) return this.state;
     this.transientFailure = false;
     try {
@@ -77,6 +95,11 @@ export class UpdateChecker {
     return () => { stopped = true; clearTimeout(timer); };
   }
 
+  private age(): string {
+    const min = Math.floor((this.now() - this.checkedAt) / MINUTE);
+    return min < 1 ? 'just now' : `${min} min ago`;
+  }
+
   /** One line for `!wordle status`. */
   describe(): string {
     const v = `v${this.o.current}`, s = this.state;
@@ -84,7 +107,7 @@ export class UpdateChecker {
       case 'off': return `${v} · update check off`;
       case 'pending': return `${v} · checking for updates…`;
       case 'unknown': return `${v} · couldn't check for updates (${s.reason})`;
-      case 'current': return `${v} · up to date`;
+      case 'current': return `${v} · up to date (checked ${this.age()})`;
       case 'ahead': return `${v} · newer than the latest release (v${s.latest})`;
       case 'available': return `${v} · **update available: v${s.latest}** ${s.url}`;
     }

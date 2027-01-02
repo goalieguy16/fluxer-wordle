@@ -118,7 +118,7 @@ All settings are environment variables (see [`.env.example`](.env.example)).
 | `BACKUP_DIR` | no | `./data/backups` | Where daily database backups go |
 | `BACKUP_KEEP` | no | `14` | How many daily backups to keep (0 = no backups) |
 | `RATE_LIMIT` | no | on | Request limits on the web API (very generous). `off` disables them |
-| `UPDATE_CHECK` | no | on | Once a day, check GitHub for a newer release (shown in the log and `!wordle status`). `off` disables it |
+| `UPDATE_CHECK` | no | on | Check GitHub for a newer release, once a day and when an admin runs `!wordle status`. `off` disables it |
 | `UPDATE_CHECK_REPO` | no | repository in `package.json` | GitHub `owner/name` to check, for forks |
 | `DEV_LOGIN` | no | off | Enables `/dev-login`. Refused at startup unless `PUBLIC_URL` is localhost |
 
@@ -184,8 +184,8 @@ server, a spare PC, a Raspberry Pi or a small VPS. It also needs a web address f
 is untested.
 
 **How will I know there's a new version?**
-The app checks GitHub once a day for a newer [release](https://github.com/goalieguy16/fluxer-wordle/releases). If there is
-one, it logs a message and `!wordle status` (admins) says so. It never updates itself: follow
+The app checks GitHub for a newer [release](https://github.com/goalieguy16/fluxer-wordle/releases) once a day, and again
+when an admin runs `!wordle status`. If there is one, it logs a message and `!wordle status` says so. It never updates itself: follow
 [Updating](docs/deployment.md#updating) when you're ready. Versions follow [semantic versioning](https://semver.org/)
 (`MAJOR.MINOR.PATCH`); the [changelog](CHANGELOG.md) lists what changed. Set `UPDATE_CHECK=off` to disable the check.
 

@@ -1,7 +1,6 @@
 import { GatewayDispatchEvents } from '@discordjs/core';
 import type { Store } from './db.js';
 import type { Ctx } from './fluxer.js';
-import { avatarUrl } from './fluxer.js';
 import type { NytClient } from './nyt.js';
 import { addDays, isValidHM, isValidTimezone, localDate } from './dates.js';
 import { computeStats } from './stats.js';
@@ -146,16 +145,13 @@ export function registerBot(ctx: Ctx, client: any, store: Store, nyt: NytClient,
       if (cmd === 'status') {
         const g = store.getGuild(guildId);
         const today = localDate(cfg.puzzleTimezone);
-        const puzzle = await nyt.getPuzzle(today);
-        const u = store.getUser(userId);
-        const av = u ? avatarUrl(ctx.disc, u) : null;
+        const [puzzle] = await Promise.all([nyt.getPuzzle(today), updates?.refresh()]);
         return void say(channelId, [
           '**Wordle status**',
           `Channel: ${g?.channel_id ? `<#${g.channel_id}>` : '*not set*'} · Time: ${g?.post_time ?? cfg.defaultPostTime} · Timezone: ${g?.timezone ?? tzDefault} · Live result cards: ${g && !g.live_posts ? 'off' : 'on'} · Mentions: ${g?.mention_mode ?? 'quiet'}`,
           `Puzzle date (${cfg.puzzleTimezone}): ${today} — NYT puzzle ${puzzle ? `OK (#${puzzle.puzzle_no})` : '**unavailable**'}`,
           `Instance ${ctx.disc.version} · web app ${cfg.publicUrl}`,
           ...(updates ? [`Wordle app: ${updates.describe()}`] : []),
-          `Your avatar URL: ${av ? `\`${av}\`` : '*none (have you signed in to the web app?)*'}`,
         ].join('\n'));
       }
     } catch (e) { console.error('[bot] command error:', e); }
