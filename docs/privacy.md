@@ -28,7 +28,7 @@ served by the same bot, while membership, channels and leaderboards are kept sep
 ## What leaves the server
 
 Requests to your Fluxer instance (API, gateway, OAuth, avatar images), to the NYT endpoint for the daily word, and once a
-day to GitHub's public API to ask for the latest release number (sends nothing about your community or players; GitHub
+day, plus when an admin runs `!wordle status`, to GitHub's public API to ask for the latest release number (sends nothing about your community or players; GitHub
 sees your server's IP address like any web request; disable with `UPDATE_CHECK=off`). No analytics, advertising or tracking. The web app sets a single sign-in cookie and a short-lived login-state cookie.
 
 ## Opting out

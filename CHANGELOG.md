@@ -5,6 +5,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- `!wordle status` could say "up to date" for up to a day after a new release, because it repeated the result of the daily
+  check. It now asks GitHub when you run it (at most once every five minutes) and says how long ago it checked.
+
+### Removed
+- The "Your avatar URL" line in `!wordle status`, a leftover troubleshooting aid. `npm run avatar-diag` does that job.
+
 ## [1.2.1] - 2026-12-30
 
 ### Security
